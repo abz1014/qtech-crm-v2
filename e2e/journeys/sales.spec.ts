@@ -180,11 +180,10 @@ test('sales: from a WhatsApp enquiry to a payment on the books', async ({ browse
     expect(inquiries.map(i => i.supplier_id).sort()).toEqual([s.alpen.id, s.lahore.id].sort())
     expect(inquiries.every(i => i.sent_on === today)).toBe(true)
 
-    // Hand-off: floated, so "not floated" is gone. The enquiries went out a week ago (the date is moved back), so both suppliers are due a chase.
+    // Hand-off: floated, so "not floated" is gone. The enquiries are moved back a week, as if they went out then. To do raises no
+    // supplier follow-up for them (Quote first, 30 Nov 2026): the RFQ page shows which suppliers have not replied.
     await todayHas(salesCtx, 'not_floated', [rfqRef(rfq.number)], false)
     await must(rest('admin', `supplier_inquiries?rfq_id=eq.${rfq.id}`, { method: 'PATCH', body: { sent_on: karachiDay(-7) }, prefer: 'return=minimal' }))
-    await todayHas(salesCtx, 'chase_supplier', [rfqRef(rfq.number), s.alpen.name], true)
-    await todayHas(salesCtx, 'chase_supplier', [rfqRef(rfq.number), s.lahore.name], true)
   })
 
   // ---- 3. The job page ---------------------------------------------------------------------------------------------------------------------
@@ -241,10 +240,6 @@ test('sales: from a WhatsApp enquiry to a payment on the books', async ({ browse
       [100, 'USD', 280],
       [190, 'USD', 280],
     ])
-  })
-
-  await test.step('hand-off: both suppliers replied, so no supplier chase', async () => {
-    await todayHas(salesCtx, 'chase_supplier', [rfqRef(rfq.number)], false)
   })
 
   // ---- 5. The supplier prices: 0 taps, nothing ranked ---------------------------------------------------------------------------
@@ -322,7 +317,7 @@ test('sales: from a WhatsApp enquiry to a payment on the books', async ({ browse
 
   // ---- 7. The bid is sent -------------------------------------------------------------------------------------------------------------
   await test.step('quotation sent: issuing the PDF already marked it; a verbal quotation is More, Mark quotation sent', async () => {
-    for (const rule of ['not_floated', 'chase_supplier', 'bid_due', 'chase_customer'] as const) await todayHas(salesCtx, rule, [rfqRef(rfq.number)], false)
+    for (const rule of ['not_floated', 'bid_due', 'chase_customer'] as const) await todayHas(salesCtx, rule, [rfqRef(rfq.number)], false)
     const quoted = await must(rest<{ quoted_on: string | null }[]>('admin', `rfqs?id=eq.${rfq.id}&select=quoted_on`))
     expect(quoted[0].quoted_on).toBe(today) // issuing the quotation marked it sent: no further tap is needed
     // The quotation is out: the page's one green button is now Mark won.

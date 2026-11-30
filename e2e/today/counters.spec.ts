@@ -10,7 +10,7 @@ import { dueRows, showAllTodo } from '../support/todo'
  * Other suites write to the same database, so each comparison is retried until one consistent reading is seen. Fictional data.
  */
 const ADMIN = 'a0000000-0000-4000-8000-000000000001'
-const RFQ_RULES = ['chase_customer', 'relay_answers', 'not_floated', 'chase_supplier', 'bid_due', 'decision_overdue']
+const RFQ_RULES = ['chase_customer', 'relay_answers', 'not_floated', 'bid_due', 'decision_overdue']
 const ORDER_RULES = ['goods_late', 'place_po', 'plan_commissioning', 'to_source', 'job_commissioning', 'job_on_site']
 
 async function seed() {

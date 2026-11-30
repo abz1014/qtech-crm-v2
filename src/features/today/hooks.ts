@@ -132,7 +132,6 @@ export function useUnsnooze() {
 /** What a chase tap records, so the stamp can be made and, inside 10 seconds, taken back exactly. */
 export type ChaseSpec =
   | { kind: 'customer'; ids: string[] }
-  | { kind: 'supplier'; inquiryId: string; before: { lastChasedOn: string | null; lastChasedBy?: string | null; chaseCount: number } }
   | { kind: 'goods'; legId: string; before: { lastChasedOn: string | null; lastChasedBy?: string | null; chaseCount: number } }
   | { kind: 'payment'; invoiceIds: string[]; before: Array<{ id: string; lastRemindedOn: string | null; reminderCount: number }> }
 
@@ -152,11 +151,6 @@ export async function performChase(spec: ChaseSpec): Promise<ChaseResult> {
     }
     // Each "before" is read at the tap (like the customer's): the facts on screen may predate a colleague's chase, and an
     // Undo that restored them would wipe that chase out.
-    case 'supplier': {
-      const before = (await api.readSupplierChaseBefore(spec.inquiryId)) ?? spec.before
-      const count = await api.stampSupplierChaseOnToday(spec.inquiryId)
-      return { count, undo: () => api.undoSupplierChase(spec.inquiryId, before) }
-    }
     case 'goods': {
       const before = (await api.readGoodsChaseBefore(spec.legId)) ?? spec.before
       const count = await api.stampGoodsChase(spec.legId)

@@ -8,7 +8,6 @@ export type RuleKey =
   | 'chase_customer'
   | 'relay_answers'
   | 'not_floated'
-  | 'chase_supplier'
   | 'bid_due'
   | 'decision_overdue'
   | 'payment_overdue'
@@ -36,7 +35,6 @@ export const SNOOZE_RULE: Record<RuleKey, string> = {
   chase_customer: 'chase_customer_clarification',
   relay_answers: 'relay_answers',
   not_floated: 'not_floated',
-  chase_supplier: 'chase_supplier_quote',
   bid_due: 'bid_due',
   decision_overdue: 'decision_overdue',
   payment_overdue: 'payment_overdue',
@@ -395,7 +393,7 @@ export interface TodayItem {
   /** Where "Open" goes. */
   href: string
   /** Escalation suggestion (never automatic). */
-  escalation?: 'close_no_reply' | 'float_elsewhere'
+  escalation?: 'close_no_reply'
   /** Present on Waiting items only. */
   waiting?: WaitingInfo
   /** A colleague made the last chase (O-3): who (users.id) and when (a timestamp or a date). The pane and the row say so. */

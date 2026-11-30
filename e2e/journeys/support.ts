@@ -153,7 +153,7 @@ export function monthBefore(iso: string, back: number) {
   return monthOf(d.toISOString().slice(0, 10))
 }
 
-export type Rule = 'not_floated' | 'chase_supplier' | 'bid_due' | 'chase_customer' | 'place_po' | 'goods_late' | 'delivered_not_invoiced' | 'payment_overdue'
+export type Rule = 'not_floated' | 'bid_due' | 'chase_customer' | 'place_po' | 'goods_late' | 'delivered_not_invoiced' | 'payment_overdue'
 
 /**
  * A hand-off check (lifecycle audit): open Today fresh, as the salesperson, and say whether the item for this record is listed. `text` is

@@ -499,7 +499,7 @@ export function FloatedPanel({
           {replyBy.date ? (
             <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4">
               <dt className="num m-0 font-card">{formatDay(replyBy.date)}</dt>
-              <dd className="m-0 text-fg-2">Reply-by date. Any supplier still silent then appears on Today for a follow-up.</dd>
+              <dd className="m-0 text-fg-2">Reply-by date. The RFQ page shows which suppliers have not replied.</dd>
             </div>
           ) : null}
           {dueOn ? (
@@ -510,7 +510,7 @@ export function FloatedPanel({
           ) : null}
         </dl>
       ) : null}
-      {dueOn ? null : <p className="type-body m-0 text-fg-2">No quotation due date was given, so no follow-up is scheduled until one is added.</p>}
+      {dueOn ? null : <p className="type-body m-0 text-fg-2">No quotation due date was given. Add one on the RFQ to see it on To do.</p>}
       {unfloated.map(u => (
         <Hint key={u.key} tone="info">
           {u.text}
