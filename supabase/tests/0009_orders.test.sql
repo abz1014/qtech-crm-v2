@@ -34,7 +34,7 @@ select columns_are('public', 'order_engineers', array['order_id', 'user_id'],
   'order_engineers has the section 2.15 columns');
 select columns_are('public', 'order_costs',
   array['order_id', 'created_at', 'created_by', 'updated_at', 'expected_cost_pkr', 'costs_complete_at',
-        'costs_complete_by'],
+        'costs_complete_by', 'freight_estimate_pkr'],
   'order_costs has the section 2.12a columns');
 select ok((select bool_and(relrowsecurity) from pg_class
            where oid in ('public.orders'::regclass, 'public.order_items'::regclass, 'public.supplier_orders'::regclass,

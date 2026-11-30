@@ -138,7 +138,8 @@ select is((select coalesce(array_agg(p.oid::regprocedure::text order by 1), '{}'
              and not has_function_privilege('qtech_engineer', p.oid, 'execute')
              and p.proname not in ('rank_item_quotes', 'customer_price_memory', 'supplier_item_memory', 'po_line_prefill', 'issue_quotation',
                                    'issue_purchase_order', 'convert_rfq_to_order', 'create_repeat_order', 'split_order_item', 'set_fx_rate',
-                                   'link_imported_invoices', 'link_imported_invoice', 'unlink_imported_invoice', 'set_legacy_review')),   -- 0096: money, admin only
+                                   'link_imported_invoices', 'link_imported_invoice', 'unlink_imported_invoice', 'set_legacy_review',
+                                   'record_courier_charge')),   -- 0096: money, admin only; 0150: courier charges, admin and sales
           '{}'::text[], 'coverage: qtech_engineer runs every function authenticated runs (the price ones and 0096''s money RPCs excepted)');
 select is((select coalesce(array_agg(format('%s on %s', pol.polname, c.relname) order by 1), '{}')
            from pg_policy pol join pg_class c on c.oid = pol.polrelid
