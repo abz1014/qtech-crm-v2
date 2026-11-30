@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileCheck2, Split, TriangleAlert, Truck, X } from 'lucide-react'
+import { FileCheck2, ListChecks, Split, TriangleAlert, Truck, X } from 'lucide-react'
 import { useSession, useSeesPrices } from '@/app/session'
 import { formatAmount } from '@/lib/money'
 import { mapPgError } from '@/lib/pgErrors'
@@ -15,7 +15,7 @@ import { Field, SourceNote } from '@/ui/form/Field'
 import { NumberInput } from '@/ui/form/NumberInput'
 import { TextField } from '@/ui/form/TextField'
 import { Skeleton } from '@/ui/Skeleton'
-import type { RfqHeader } from '@/features/rfqs/api'
+import type { InquiryRow, RfqHeader } from '@/features/rfqs/api'
 import { usePriceMemory, useQuoteItems } from '@/features/quotations/hooks'
 import { readIssueDraft } from '@/features/quotations/lib/issueDraft'
 import { useCompanyProfile } from '@/features/settings/hooks'
@@ -27,7 +27,7 @@ import { quotationRef } from '@/features/quotations/lib/refs'
 import { RankedPicker } from '@/features/orders/RankedPicker'
 import { guessCommissioning, TYPED, type ConvertItem, type SupplierChoice, type TypedSupplier } from '@/features/orders/lib/convert'
 import { CURRENCIES } from '@/features/orders/lib/currencies'
-import { FindSupplier } from '@/features/rfqs/FindSupplier'
+import { FindSupplier, type FoundSupplier } from '@/features/rfqs/FindSupplier'
 import { Select } from '@/ui/form/Select'
 import { SpecText } from '@/ui/SpecText'
 import { orderTotals } from '@/features/orders/lib/orderMath'
@@ -58,7 +58,10 @@ import { orderRef } from '@/lib/refs'
  *   pre-filled   the payment terms (the company's last order), prices, delivery and the rest from the RFQ, the date (today) and the
  *                owner (the RFQ's). Never the supplier.
  *   optional     the customer PO number (it can be added from the order later), a different supplier on any line, splitting an item.
- *   interactions Mark won (1), a supplier per line (2 each: open the list, pick), Create order. A split adds: Split this item (1), the
+ *   interactions Mark won (1), a supplier per line (2 each: open the list, pick), Create order. When one supplier takes the whole
+ *                order, "Use for all lines" (1) puts the supplier of one line on every line that has none yet: its own quote on a
+ *                line it quoted, else as Another supplier with the price left for later. Lines already set are left alone.
+ *                Another supplier lists the suppliers asked on this RFQ first, so the usual one is picked without typing. A split adds: Split this item (1), the
  *                supplier picker and a supplier for the new part (2) and one quantity typed. The first part takes the remainder.
  *   not blocked  parts that do not add up to the RFQ quantity: a warning only (the backend allows a partial order). A part with no
  *                quantity yet holds Create order, because a line of nothing cannot be ordered.
@@ -66,8 +69,9 @@ import { orderRef } from '@/lib/refs'
 
 type Props = {
   rfq: RfqHeader
-  /** Passed by the caller; the ranking replaces the old client-side lowest-quote rule, so these are no longer read here. */
-  inquiries?: unknown
+  /** The suppliers asked on this RFQ, listed first when Another supplier is searched. */
+  inquiries?: readonly InquiryRow[]
+  /** Passed by the caller; the ranking replaces the old client-side lowest-quote rule, so it is no longer read here. */
   rates?: unknown
   onClose: () => void
 }
@@ -97,7 +101,7 @@ export function ConvertDialog(props: Props) {
 const MAX_AMOUNT = 999_999_999_999.99
 const MAX_PAISA = 99_999_999_999_999
 
-function ConvertDialogBody({ rfq, onClose }: Props) {
+function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
   const navigate = useNavigate()
   const session = useSession()
   const role = session.status === 'signed-in' ? session.user.role : ''
@@ -129,6 +133,12 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
   const [typedSup, setTypedSup] = useState<Record<string, TypedSupplier>>({})
   const supplierChoices = useSupplierChoices(true)
   const patchTyped = (id: string, patch: Partial<TypedSupplier>) => setTypedSup(t => (t[id] ? { ...t, [id]: { ...t[id], ...patch } } : t))
+  /** The suppliers asked on this RFQ, once each, for the top of the Another supplier search. */
+  const asked = useMemo<FoundSupplier[]>(() => {
+    const seen = new Map<string, FoundSupplier>()
+    for (const r of inquiries ?? []) if (!seen.has(r.supplierId)) seen.set(r.supplierId, { id: r.supplierId, name: r.supplierName, city: r.supplierCity ?? r.supplierCountry ?? null })
+    return [...seen.values()]
+  }, [inquiries])
   const [po, setPo] = useState('')
   const [terms, setTerms] = useState<number | null>(null)
   const [termsTouched, setTermsTouched] = useState(false)
@@ -254,6 +264,39 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
   const needs = needsTouched ?? guess.needs
   const ready = itemsQ.isSuccess && rankQ.isSuccess
   const busy = convert.isPending
+
+  /** The supplier a whole (not split) line is set to, or null when it has none yet. */
+  const supplierOfLine = (id: string): { id: string; name: string; currency: string } | null => {
+    if (isSplit(splits[id])) return null
+    const c = choiceOf(id)
+    if (c === TYPED) return typedSup[id] ?? null
+    const q = (byItem[id] ?? []).find(x => x.lineId === c)
+    return q ? { id: q.supplierId, name: q.supplierName, currency: q.currency } : null
+  }
+  /** A line nobody has set: still on "Choose a supplier", Another supplier with nobody found, or a line nobody quoted left as it started. */
+  const hasNoSupplier = (id: string) => {
+    if (isSplit(splits[id])) return false
+    const c = choiceOf(id)
+    return c === UNCHOSEN || (c === TYPED && !typedSup[id]) || (c === 'none' && !(id in choices))
+  }
+  /** Puts the supplier of one line on every line with none yet: its own quote where it quoted the item, else as Another supplier. */
+  const fillAllLines = (fromId: string) => {
+    const src = supplierOfLine(fromId)
+    if (!src) return
+    const nextChoices: Record<string, SupplierChoice> = {}
+    const nextTyped: Record<string, TypedSupplier> = {}
+    for (const it of items) {
+      if (it.id === fromId || !hasNoSupplier(it.id)) continue
+      const q = (byItem[it.id] ?? []).find(x => x.supplierId === src.id)
+      if (q) nextChoices[it.id] = q.lineId
+      else {
+        nextChoices[it.id] = TYPED
+        nextTyped[it.id] = { id: src.id, name: src.name, currency: CURRENCIES.includes(src.currency) ? src.currency : 'PKR', price: null }
+      }
+    }
+    setChoices(c => ({ ...c, ...nextChoices }))
+    setTypedSup(t => ({ ...t, ...nextTyped }))
+  }
 
   const split = (itemId: string) => {
     const qs = byItem[itemId] ?? []
@@ -397,7 +440,7 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
               Creates order {nextNo.data ? <b className="num font-medium">{orderRef(nextNo.data)}</b> : 'a new order'}, each item with the supplier chosen for it.
             </span>
             <InfoTip label="How the order is made">
-              No supplier is chosen automatically. Pick one for each item from its supplier prices, or choose Another supplier and type the price it quoted. Items can go to different suppliers. Prices and terms copy from the quotation.
+              No supplier is chosen automatically. Pick one for each item from its supplier prices, or choose Another supplier and type the price it quoted. Use for all lines puts the same supplier on every line that has none yet. Items can go to different suppliers. Prices and terms copy from the quotation.
             </InfoTip>
           </p>
 
@@ -447,6 +490,8 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
                 const q = qs.find(x => x.lineId === choice)
                 const canSplit = qs.length >= 2 && (isSplitItem ? hasFreeQuote(qs, new Set(parts.map(p => p.lineId))) : choice !== 'none' && choice !== 'service' && choice !== UNCHOSEN && choice !== TYPED)
                 const typed = choice === TYPED ? typedSup[it.id] : undefined
+                const lineSupplier = supplierOfLine(it.id)
+                const emptyLines = lineSupplier ? items.filter(o => o.id !== it.id && hasNoSupplier(o.id)).length : 0
                 return (
                   <div key={it.id} className="border-t border-line-strong first:border-t-0" data-testid={`convert-item-${n}`}>
                     <div className={cn('grid gap-2 px-4 py-3 text-sm leading-5', GRID)}>
@@ -523,6 +568,8 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
                           </div>
                         ) : (
                           <FindSupplier
+                            suggested={asked}
+                            suggestedMeta="Asked for this RFQ"
                             onPick={f => {
                               const last = supplierChoices.data?.find(c => c.id === f.id)?.lastCurrency
                               setTypedSup(t => ({ ...t, [it.id]: { id: f.id, name: f.name, currency: last && CURRENCIES.includes(last) ? last : 'PKR', price: null } }))
@@ -609,6 +656,17 @@ function ConvertDialogBody({ rfq, onClose }: Props) {
                           </span>
                         </div>
                       </>
+                    ) : null}
+
+                    {lineSupplier && emptyLines > 0 ? (
+                      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-1" data-testid={`convert-item-${n}-use-for-all`}>
+                        <Button size="sm" icon={ListChecks} onClick={() => fillAllLines(it.id)} aria-label={`Use for all lines, from line ${n}`}>
+                          Use for all lines
+                        </Button>
+                        <span className="text-xs text-fg-muted">
+                          Puts {lineSupplier.name} on the {emptyLines === 1 ? 'other line' : `${emptyLines} other lines`} with no supplier yet. Lines already set stay as they are.
+                        </span>
+                      </div>
                     ) : null}
 
                     {canSplit ? (

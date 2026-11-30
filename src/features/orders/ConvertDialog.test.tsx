@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext } from '@/app/session'
-import type { RfqHeader } from '@/features/rfqs/api'
+import type { InquiryRow, RfqHeader } from '@/features/rfqs/api'
 import { ConvertDialog } from '@/features/orders/ConvertDialog'
 import { installFakeDb, type FakeCall, type FakeResult } from '@/test/fakeSupabase'
 
@@ -88,6 +88,7 @@ interface World {
   ranks?: ReturnType<typeof rank>[]
   quotations?: ReturnType<typeof quotation>[]
   flags?: Record<string, string[]>
+  inquiries?: InquiryRow[]
 }
 
 function setup(w: World = {}, role = 'sales', onClose = () => {}) {
@@ -117,7 +118,7 @@ function setup(w: World = {}, role = 'sales', onClose = () => {}) {
     <MemoryRouter>
       <SessionContext.Provider value={{ status: 'signed-in', user: { id: 'u1', name: 'Sana', role } }}>
         <QueryClientProvider client={client}>
-          <ConvertDialog rfq={RFQ} onClose={onClose} />
+          <ConvertDialog rfq={RFQ} inquiries={w.inquiries} onClose={onClose} />
         </QueryClientProvider>
       </SessionContext.Provider>
     </MemoryRouter>,
@@ -323,5 +324,67 @@ describe('Mark won on a line nobody quoted (a service)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create order' }))
     await waitFor(() => expect(payload(db)).not.toBeNull())
     expect(payload(db)).toEqual([{ rfq_item_id: 'i1', unit_price_net: 25000, is_service: true }])
+  })
+})
+
+describe('Mark won with one supplier for the whole order', () => {
+  const asked = (supplierId: string, supplierName: string) => ({ id: `inq-${supplierId}`, supplierId, supplierName, supplierCountry: 'Pakistan', supplierCity: 'Lahore' }) as unknown as InquiryRow
+  const price = (line: number, value: string) => fireEvent.change(screen.getByLabelText(`Selling price, line ${line}`), { target: { value } })
+
+  it('offers no "Use for all lines" until a supplier is picked', async () => {
+    setup({ items: [item('i1', 1), item('i2', 2)], ranks: [rank('i1', 'l1'), rank('i2', 'l2')] })
+    await screen.findByRole('button', { name: /Supplier for line 1/ })
+    expect(screen.queryByRole('button', { name: /Use for all lines/ })).toBeNull()
+    await choose(1)
+    expect(await screen.findByRole('button', { name: 'Use for all lines, from line 1' })).toBeInTheDocument()
+  })
+
+  it('puts the supplier on every line with none: its own quote where it quoted, else as Another supplier', async () => {
+    const db = setup({ items: [item('i1', 1), item('i2', 2), item('i3', 3)], ranks: [rank('i1', 'l1'), rank('i2', 'l2')] })
+    await choose(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use for all lines, from line 1' }))
+    expect(screen.queryByRole('button', { name: /Use for all lines/ })).toBeNull()
+    price(1, '1,000')
+    price(2, '2,000')
+    price(3, '3,000')
+    fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
+    await waitFor(() => expect(payload(db)).not.toBeNull())
+    const lines = payload(db) ?? []
+    expect(lines.find(l => l.rfq_item_id === 'i1')).toMatchObject({ quote_line_id: 'l1', unit_price_net: 1000 })
+    expect(lines.find(l => l.rfq_item_id === 'i2')).toMatchObject({ quote_line_id: 'l2', unit_price_net: 2000 })
+    expect(lines.find(l => l.rfq_item_id === 'i3')).toMatchObject({ supplier_id: 's1', unit_price_net: 3000 })
+  })
+
+  it('leaves a line already set as it is', async () => {
+    const db = setup({ items: [item('i1', 1), item('i2', 2), item('i3', 3)], ranks: [rank('i1', 'l1'), rank('i2', 'l2'), rank('i3', 'l3')] })
+    fireEvent.click(await screen.findByRole('button', { name: /Supplier for line 2/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Service, no supplier' }))
+    await choose(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use for all lines, from line 1' }))
+    price(1, '1,000')
+    price(2, '2,000')
+    price(3, '3,000')
+    fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
+    await waitFor(() => expect(payload(db)).not.toBeNull())
+    const lines = payload(db) ?? []
+    expect(lines.find(l => l.rfq_item_id === 'i2')).toMatchObject({ is_service: true })
+    expect(lines.find(l => l.rfq_item_id === 'i3')).toMatchObject({ quote_line_id: 'l3' })
+  })
+
+  it('lists the suppliers asked on this RFQ first in Another supplier, so one click picks it', async () => {
+    const db = setup({ items: [item('i1', 1), item('i2', 2)], ranks: [], inquiries: [asked('s9', 'Bosch Lahore'), asked('s9', 'Bosch Lahore')] })
+    fireEvent.click(await screen.findByRole('button', { name: /Supplier for line 1/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Another supplier' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Search or add a supplier' }))
+    const options = await screen.findAllByRole('option', { name: /Bosch Lahore/ })
+    expect(options).toHaveLength(1)
+    expect(options[0]).toHaveTextContent('Asked for this RFQ')
+    fireEvent.click(options[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Use for all lines, from line 1' }))
+    price(1, '1,000')
+    price(2, '2,000')
+    fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
+    await waitFor(() => expect(payload(db)).not.toBeNull())
+    expect((payload(db) ?? []).map(l => l.supplier_id)).toEqual(['s9', 's9'])
   })
 })
