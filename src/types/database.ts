@@ -127,6 +127,12 @@ isOneToOne: false
       foreignKeyName: "attachments_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "attachments_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -579,6 +585,12 @@ isOneToOne: false
       foreignKeyName: "credit_applications_from_order_id_fkey"
       columns: ["from_order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "credit_applications_from_order_id_fkey"
+      columns: ["from_order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -610,6 +622,12 @@ isOneToOne: false
       columns: ["to_order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "credit_applications_to_order_id_fkey"
+      columns: ["to_order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "credit_applications_to_order_id_fkey"
@@ -707,6 +725,12 @@ isOneToOne: false
       foreignKeyName: "credit_notes_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "credit_notes_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -787,6 +811,12 @@ isOneToOne: false
       foreignKeyName: "customer_refunds_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "customer_refunds_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -838,6 +868,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "delivery_challans_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "delivery_challans_order_id_fkey"
@@ -949,6 +985,12 @@ isOneToOne: false
       foreignKeyName: "expense_claims_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "expense_claims_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -1050,6 +1092,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "expenses_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "expenses_order_id_fkey"
@@ -1379,6 +1427,12 @@ isOneToOne: false
       foreignKeyName: "invoices_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "invoices_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -1423,14 +1477,14 @@ isOneToOne: true
                   ]
                 },"order_costs": {
                   Row: {
-                    "costs_complete_at": string | null,"costs_complete_by": string | null,"created_at": string,"created_by": string | null,"expected_cost_pkr": number | null,"order_id": string,"updated_at": string
+                    "costs_complete_at": string | null,"costs_complete_by": string | null,"created_at": string,"created_by": string | null,"expected_cost_pkr": number | null,"freight_estimate_pkr": number | null,"order_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"order_id": string,"updated_at"?: string
+                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"freight_estimate_pkr"?: number | null,"order_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"order_id"?: string,"updated_at"?: string
+                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"freight_estimate_pkr"?: number | null,"order_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1462,6 +1516,12 @@ isOneToOne: true
       columns: ["order_id"]
 isOneToOne: true
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "order_costs_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: true
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "order_costs_order_id_fkey"
@@ -1512,6 +1572,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "order_engineers_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "order_engineers_order_id_fkey"
@@ -1591,6 +1657,12 @@ isOneToOne: false
       foreignKeyName: "order_items_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "order_items_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -1660,6 +1732,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "order_visits_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "order_visits_order_id_fkey"
@@ -1752,6 +1830,12 @@ isOneToOne: false
       columns: ["repeat_of_order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "orders_repeat_of_order_id_fkey"
+      columns: ["repeat_of_order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "orders_repeat_of_order_id_fkey"
@@ -1862,6 +1946,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "payments_in_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "payments_in_order_id_fkey"
@@ -2249,6 +2339,12 @@ isOneToOne: false
       foreignKeyName: "supplier_orders_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "supplier_orders_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -2528,6 +2624,12 @@ isOneToOne: false
       foreignKeyName: "invoices_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
+      referencedRelation: "v_order_margin"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "invoices_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
       referencedRelation: "v_order_money"
       referencedColumns: ["order_id"]
     },{
@@ -2637,6 +2739,14 @@ isOneToOne: false
                 },"v_order_items_total": {
                   Row: {
                     "gross": number | null,"gst": number | null,"net": number | null,"order_id": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"v_order_margin": {
+                  Row: {
+                    "courier": number | null,"expected_margin": number | null,"freight": number | null,"freight_booked": number | null,"freight_estimate": number | null,"freight_source": string | null,"net_sale": number | null,"order_id": string | null,"supplier_cost": number | null,"supplier_lines_left_out": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -2797,6 +2907,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "payments_in_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "payments_in_order_id_fkey"
@@ -3003,6 +3119,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "v_order_items_total"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "payments_in_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_order_margin"
       referencedColumns: ["order_id"]
     },{
       foreignKeyName: "payments_in_order_id_fkey"
@@ -3419,6 +3541,9 @@ isOneToOne: false
 { Args: { "p_today"?: string }; Returns: {
               "gross": number,"not_invoiced": number,"not_invoiced_count": number,"not_yet_due": number,"not_yet_due_count": number,"open_count": number,"outstanding": number,"overdue": number,"overdue_count": number,"reminder_due_count": number,"settled": number,"settled_count": number
             }[]
+                           },
+"record_courier_charge":
+{ Args: { "p_amount_pkr": number,"p_challan_id"?: string,"p_order_id": string }; Returns: string
                            },
 "record_history":
 { Args: { "p_before"?: string,"p_id": string,"p_limit"?: number,"p_table": string }; Returns: Json

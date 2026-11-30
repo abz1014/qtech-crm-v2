@@ -235,6 +235,7 @@ insert into money_cols (obj, col, rule, bug) values
   ('v_month_profit', 'overheads', 'hidden', null), ('v_month_profit', 'profit', 'hidden', null), ('v_month_profit', 'order_costs_paid', 'hidden', null),
   ('v_month_profit', 'non_pnl_paid', 'hidden', null), ('v_month_profit', 'input_tax_paid', 'hidden', null),
   ('order_costs', 'expected_cost_pkr', 'hidden', null),
+  ('order_costs', 'freight_estimate_pkr', 'hidden', null),   -- 0150
   ('order_items', 'unit_price_net', 'm3', null), ('order_items', 'supplier_unit_price', 'supplier', null), ('order_items', 'gst_rate', 'info', null),
   ('order_items', 'legacy_source', 'hidden', null),
   ('orders', 'legacy_source', 'hidden', null),
@@ -290,6 +291,9 @@ insert into money_cols (obj, col, rule, bug) values
   ('v_order_money', 'overpaid_by', 'hidden', null),
   ('v_order_profit', 'net_sale', 'hidden', null), ('v_order_profit', 'actual_cost', 'hidden', null), ('v_order_profit', 'expected_cost', 'hidden', null), ('v_order_profit', 'margin', 'hidden', null),   -- 0137
   ('v_order_profit', 'received', 'hidden', null), ('v_order_profit', 'paid_out', 'hidden', null), ('v_order_profit', 'cash_profit', 'hidden', null),
+  ('v_order_margin', 'net_sale', 'hidden', null), ('v_order_margin', 'supplier_cost', 'hidden', null), ('v_order_margin', 'supplier_lines_left_out', 'info', null),   -- 0150
+  ('v_order_margin', 'freight_estimate', 'hidden', null), ('v_order_margin', 'freight_booked', 'hidden', null), ('v_order_margin', 'freight', 'hidden', null),
+  ('v_order_margin', 'courier', 'hidden', null), ('v_order_margin', 'expected_margin', 'hidden', null),
   ('v_order_state', 'net', 'm3', null), ('v_order_state', 'gst', 'm3', null), ('v_order_state', 'gross', 'm3', null),
   ('v_payment_net', 'amount', 'hidden', null), ('v_payment_net', 'net_portion', 'hidden', null), ('v_payment_net', 'gst_portion', 'hidden', null),
   ('v_report_clarification_turnaround', 'total_days', 'info', null),
