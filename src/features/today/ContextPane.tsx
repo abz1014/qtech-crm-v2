@@ -27,6 +27,7 @@ import { Icon } from '@/ui/Icon'
 import { ChannelLink } from '@/ui/ChannelLink'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/useToast'
+import { useRecordOnce } from '@/ui/useRecordOnce'
 import { ChaseNote, FormattedMessage, RecipientRow, SubjectRow } from '@/features/rfqs/ChaseParts'
 import { FloatElsewhere } from '@/features/rfqs/FloatElsewhere'
 import { useChooseSuppliers } from '@/features/rfqs/escalationLogic'
@@ -100,8 +101,10 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
   // the person's last WhatsApp / Email choice, remembered on this device
   const [channel, setChannel] = useChannelPreference()
   const [busy, setBusy] = useState(false)
-  // A WhatsApp / email link was opened for this item: offer the separate "Mark chased" tap (opening never marks).
+  // A WhatsApp / email link was opened for this item. Opening records the follow-up (owner decision 2026-11-30), once per item
+  // until an Undo (useRecordOnce); the Mark button shows only if that record failed, to try again.
   const [openedKey, setOpenedKey] = useState<string | null>(null)
+  const once = useRecordOnce()
   const opened = openedKey === item.key
   const [sentKey, setSentKey] = useState<string | null>(null)
   const [full, setFull] = useState(false)
@@ -175,13 +178,13 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
     return null
   }
 
-  /** Stamps the chase with Undo. `copied`: the message was just copied (the copy button), else a link was opened. */
-  const mark = async (copied: boolean) => {
+  /** Stamps the chase with Undo; true when it stamped. `copied`: the message was just copied (the copy button), else a link was opened. */
+  const mark = async (copied: boolean): Promise<boolean> => {
     const lead = copied ? 'Copied. ' : ''
     const s = spec()
     if (!s) {
       toast({ title: copied ? 'Copied' : 'Nothing to mark', body: item.rule === 'payment_overdue' ? 'This order has no invoice to mark as reminded yet.' : copied ? 'Nothing to mark.' : 'There is nothing on this item to mark.', tone: 'neutral' })
-      return
+      return false
     }
     try {
       const r = await performChase(s)
@@ -199,6 +202,7 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           onUndo: async () => {
             try {
               await r.undo()
+              once.forget(item.key)
             } finally {
               forgetChase(item.key)
               onReleased(item.key)
@@ -214,8 +218,10 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           undoneBody: `${item.ref} is not ${marked}.`,
         },
       })
+      return true
     } catch (err) {
       toast({ title: copied ? 'Copied, but it was not marked' : 'It was not marked', body: mapPgError(err).message, tone: 'danger' })
+      return false
     }
   }
 
@@ -235,14 +241,26 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
     }
   }
 
-  const markOnly = async () => {
-    if (!draft || busy) return
-    setBusy(true)
-    try {
-      await mark(false)
-    } finally {
-      setBusy(false)
-    }
+  /** A link was opened, or the Mark button (after an open whose record failed): records the follow-up once, with Undo. */
+  const markOnly = () =>
+    once.run(item.key, async () => {
+      if (!draft || busy) return false
+      setBusy(true)
+      try {
+        return await mark(false)
+      } finally {
+        setBusy(false)
+      }
+    })
+
+  const opening = () => {
+    setOpenedKey(item.key)
+    void markOnly()
+  }
+
+  const chaseAgain = () => {
+    once.forget(item.key)
+    setAgain(true)
   }
 
   const nudge = nudgeInfo(item, rfq?.dueOn ?? null, today, inquiryFact)
@@ -356,7 +374,7 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           askedNow={askedTimes}
           lastAskedAt={questions.map(q => q.lastAskedAt).sort().at(-1)}
           onOpen={() => navigate(item.href)}
-          onAgain={() => setAgain(true)}
+          onAgain={chaseAgain}
         />
       ) : draft && !loadFailed ? (
         <div className="grid overflow-hidden rounded-panel border bg-surface">
@@ -382,11 +400,11 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
                 email={{ subject: draft.email.subject, body: draft.email.body }}
                 variant={opened ? 'secondary' : 'primary'}
                 copy={{ label: copyLabel, onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-                onOpen={() => setOpenedKey(item.key)}
+                onOpen={opening}
                 channel={channel}
                 onChannelChange={setChannel}
               />
-              {opened ? (
+              {opened && !once.has(item.key) ? (
                 <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()}>
                   {markLabel}
                 </Button>
@@ -438,12 +456,12 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
                 size="touch"
                 fill
                 copy={{ label: copyLabel, onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-                onOpen={() => setOpenedKey(item.key)}
+                onOpen={opening}
                 channel={channel}
                 onChannelChange={setChannel}
               />
               <div className="flex items-center gap-2">
-                {opened ? (
+                {opened && !once.has(item.key) ? (
                   <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()} className={cn('flex-1', touch)}>
                     {markLabel}
                   </Button>

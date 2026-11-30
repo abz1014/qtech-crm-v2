@@ -9,9 +9,11 @@ import { useToast } from '@/ui/useToast'
 
 /*
  * MessageActions (owner decision 2026-10-20, item 1): [Open in WhatsApp] [Open in email] [Copy] beside a prepared
- * message. Opening fills the message into WhatsApp or the mail app and the person presses Send there; this sends
- * nothing, stores nothing and never marks anything chased or reminded. That stays the screen's own explicit tap with
- * Undo: `onOpen` tells the screen a link was opened so it can offer it.
+ * message. Opening fills the message into WhatsApp or the mail app and the person presses Send there; this component
+ * sends and stores nothing itself. Owner decision 2026-11-30 (cut 3, reverses "opening marks nothing"): opening IS the
+ * follow-up, so a screen with a chase or a reminder records it in `onOpen`, with the same Undo its Mark button has, guarded
+ * by useRecordOnce so a second open or a double tap records one follow-up, not two. The plain "Copy message" still
+ * records nothing. A screen keeps its Mark button for a record that failed, and hides it once the open recorded.
  *
  *   <MessageActions
  *     to={{ name: contact.name, phone: contact.phone, email: contact.email }}
@@ -19,7 +21,7 @@ import { useToast } from '@/ui/useToast'
  *     email={{ subject: draft.email.subject, body: draft.email.body }}
  *     variant="primary"                                   // only where the screen's one primary is free
  *     copy={{ label: 'Copy and mark chased', onCopy: copyAndMark, busy }}
- *     onOpen={() => setOpened(true)}                      // then show the screen's "Mark chased" button
+ *     onOpen={() => void once.run(key, () => mark(false))} // records the follow-up, with Undo (useRecordOnce)
  *     channel={channel} onChannelChange={setChannel}      // share the screen's useChannelPreference
  *   />
  *
@@ -69,7 +71,7 @@ export interface MessageActionsProps {
   size?: ButtonProps['size']
   /** The Copy fallback; false hides it (the screen draws its own). */
   copy?: MessageCopy | false
-  /** After a link opened. Never mark anything here: offer the separate "Mark chased" tap. */
+  /** After a link opened: the screen records the follow-up here, with Undo, once (useRecordOnce; owner decision 2026-11-30). */
   onOpen?: (channel: ContactChannel) => void
   /** Controlled channel, to share the screen's own useChannelPreference (two hook calls do not see each other's change). */
   channel?: ContactChannel

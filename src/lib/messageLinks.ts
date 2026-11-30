@@ -1,5 +1,6 @@
 /*
- * "Open in WhatsApp" / "Open in email" links (owner decision 2026-10-20, item 1, DECISIONS.md). A link opens WhatsApp or
+ * "Open in WhatsApp" / "Open in email" links (owner decision 2026-10-20, item 1, DECISIONS.md; since 2026-11-30 the screen
+ * records the follow-up when one opens, see MessageActions). A link opens WhatsApp or
  * the mail app with the message already filled in; the person presses Send there. The CRM sends nothing and stores no
  * message content. Copy stays as the fallback.
  *
