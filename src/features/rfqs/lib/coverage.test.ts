@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  askedReachText,
   cellStatus,
   filterItems,
   gapOf,
   gapText,
   groupByBrand,
+  anyReplyEntered,
   hasReplied,
   itemSummary,
   openWords,
@@ -14,7 +14,6 @@ import {
   showBoard,
   sortSuppliers,
   supplierCounts,
-  supplierCountsText,
   supplierReach,
   supplierStage,
   type CoverageInquiry,
@@ -63,6 +62,15 @@ describe('cellStatus', () => {
     expect(hasReplied(inq({ id: 'a', lines: priced('it1') }))).toBe(true)
     expect(hasReplied(inq({ id: 'a' }))).toBe(false)
   })
+
+  it('a reply is entered once any supplier priced, cannot quote, or said later for an item', () => {
+    expect(anyReplyEntered([inq({ id: 'a' }), inq({ id: 'b' })])).toBe(false)
+    expect(anyReplyEntered([])).toBe(false)
+    expect(anyReplyEntered([inq({ id: 'a' }), inq({ id: 'b', lines: priced('it1') })])).toBe(true)
+    expect(anyReplyEntered([inq({ id: 'a', noOfferOn: '2026-11-30' })])).toBe(true)
+    expect(anyReplyEntered([inq({ id: 'a', itemDeclines: { it1: 'x' } })])).toBe(true)
+    expect(anyReplyEntered([inq({ id: 'a', itemWaits: { it1: true } })])).toBe(true)
+  })
 })
 
 describe('item summary', () => {
@@ -86,9 +94,9 @@ describe('supplier counts and order', () => {
     const a = inq({ id: 'a', askedItemIds: ['it1', 'it2'], lines: priced('it1'), itemDeclines: { it2: 'x' }, responseState: 'quoted' })
     const c = supplierCounts(a, items)
     expect(c.asked).toBe(2)
-    expect(supplierCountsText(c)).toBe('Asked for 2 of 5 · 1 priced · 1 cannot')
+    expect(c).toMatchObject({ priced: 1, cannot: 1, 'not-asked': 3, total: 5 })
     const all = inq({ id: 'b', lines: priced('it1', 'it2'), responseState: 'quoted' })
-    expect(supplierCountsText(supplierCounts(all, items))).toBe('Asked for all 5 · 2 priced · 3 left out')
+    expect(supplierCounts(all, items)).toMatchObject({ asked: 5, priced: 2, 'left-out': 3 })
   })
 
   it('sorts no reply first, then quoting later, then complete, shortlist last', () => {
@@ -111,12 +119,6 @@ describe('local and international', () => {
     expect(supplierReach('China')).toBe('international')
     expect(supplierReach(null)).toBe(null)
     expect(supplierReach('  ')).toBe(null)
-  })
-
-  it('counts the suppliers asked by reach', () => {
-    const list = [inq({ id: 'a', supplierCountry: 'Pakistan' }), inq({ id: 'b', supplierCountry: 'China' }), inq({ id: 'c', supplierCountry: 'Germany' }), inq({ id: 'd' }), inq({ id: 'e', sentOn: null, supplierCountry: 'Pakistan' })]
-    expect(askedReachText(list)).toBe('4 asked · 1 local, 2 international')
-    expect(askedReachText([inq({ id: 'x' })])).toBe('1 asked')
   })
 })
 

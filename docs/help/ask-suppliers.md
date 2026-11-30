@@ -12,6 +12,6 @@ related: supplier-prices
 4. Select [Done] when every message is sent.
 5. Later, to ask more: open the job and select [Ask more suppliers].
 
-Tip: Asking suppliers is optional. The task is sending the quotation. Under [Suppliers asked], the job shows who has not replied yet.
+Tip: Asking suppliers is optional. The task is sending the quotation. Under [Suppliers asked], the job lists who was asked, with [Follow up] beside each one.
 
 Safe to try: wrong supplier? Select [Undo] on the message at the bottom.

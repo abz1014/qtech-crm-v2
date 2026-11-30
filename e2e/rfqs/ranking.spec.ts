@@ -243,7 +243,8 @@ test.describe('R25 supplier prices on the RFQ page: listed by name, nothing mark
     await expect(art.locator('li[data-price-row]')).toHaveCount(4)
     // Echo quotes far below everyone (its currency is picked with one chip tap, never typed). The reply opens from the supplier's
     // "Enter reply" in Suppliers asked, in a dialog named after them (grade-B R2/R4).
-    await page.getByRole('button', { name: `Enter reply, ${echo.name}`, exact: true }).click()
+    await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+    await page.getByRole('menuitem', { name: `Enter reply, ${echo.name}`, exact: true }).click()
     const region = page.getByRole('dialog', { name: echo.name, exact: true })
     await region.getByRole('group', { name: `Currency for ${echo.name}` }).getByRole('button', { name: 'PKR' }).click()
     await region.getByLabel(`Price for item 1 from ${echo.name}`).fill('90')

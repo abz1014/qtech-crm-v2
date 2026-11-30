@@ -192,7 +192,8 @@ test('prices in three currencies are stored with the rate of the day and ranked 
   ] as const) {
     // Each supplier is listed once, in Suppliers asked: "Enter reply" opens its price form in a dialog (grade-B R2/R4).
     await openStage(page, 'Quotation')
-    await page.getByRole('button', { name: `Enter reply, ${sup.name}`, exact: true }).click()
+    await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+    await page.getByRole('menuitem', { name: `Enter reply, ${sup.name}`, exact: true }).click()
     const region = page.getByRole('dialog', { name: sup.name, exact: true })
     await region.getByLabel(SALES.reply.price(1, sup.name)).fill(price)
     await region.getByLabel(SALES.reply.leadTime(1, sup.name), { exact: true }).fill('4 weeks')

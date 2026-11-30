@@ -61,20 +61,18 @@ const SAVE_FOR_LATER_MENU = /^Create job( RFQ-\d{4})? without asking suppliers$/
 const SAVED = /Created job \d+/
 
 /**
- * A supplier's reply form. Each supplier is listed once, in Suppliers asked, and "Enter reply" (or "Edit reply" once there is a
- * price) opens the price form in a dialog named after the supplier (r3/rfq-orders, grade-B R2/R4). Opens it if it is not open yet.
+ * A supplier's reply form. "Enter a supplier reply" under Suppliers asked names each supplier, and "Enter reply" (or "Edit reply"
+ * once there is a price) opens the price form in a dialog named after the supplier (optional since 30 Nov 2026). Opens it if it is
+ * not open yet.
  */
 async function replyDialog(page: Page, name: string): Promise<Locator> {
   const d = page.getByRole('dialog', { name, exact: true })
   if (!(await d.isVisible().catch(() => false))) {
-    const reply = vis(page.getByRole('button', { name: `Enter reply, ${name}`, exact: true }).or(page.getByRole('button', { name: `Edit reply, ${name}`, exact: true })))
-    if (!(await reply.isVisible().catch(() => false))) {
-      // The Quotation step may have folded (one step open at a time), and on a phone a supplier who has answered is one line until tapped.
-      await openStage(page, 'Quotation').catch(() => undefined)
-      const folded = page.locator('[data-reply-row]').filter({ hasText: name }).getByRole('button', { expanded: false }).first()
-      if (await folded.isVisible().catch(() => false)) await folded.click()
-    }
-    await reply.click()
+    const menu = vis(page.getByRole('button', { name: 'Enter a supplier reply' }))
+    // The Quotation step may have folded (one step open at a time).
+    if (!(await menu.isVisible().catch(() => false))) await openStage(page, 'Quotation').catch(() => undefined)
+    await menu.click()
+    await page.getByRole('menuitem', { name: `Enter reply, ${name}`, exact: true }).or(page.getByRole('menuitem', { name: `Edit reply, ${name}`, exact: true })).click()
   }
   await expect(d).toBeVisible(T)
   return d

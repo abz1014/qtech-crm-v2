@@ -215,7 +215,7 @@ export const invalidates: { [N in WriteName]: (v: WriteVars[N]) => Keys } = {
   // Not qk.memory: the edited item's memory is read under a new key (its description, brand or family changed), and the other
   // items' memory leaves this RFQ out, so it cannot change. Marking it all stale re-read every item on each save (19 Nov 2026).
   'item.edit': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.orders.rankedFor(v.rfqId)],
-  'item.remove': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.rfqs.statsAll(), qk.orders.rankedFor(v.rfqId), qk.memory.all],
+  'item.remove': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.orders.rankedFor(v.rfqId), qk.memory.all],
   // A new customer, site or contact moves the RFQ between customers: the customer pages, Today and the orders that read the RFQ.
   'rfq.edit': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.rfqs.all, qk.companies.all, qk.today.all, qk.orders.all],
   // Asking another supplier adds an inquiry: the page, the board and the supplier's own counts.
@@ -223,8 +223,8 @@ export const invalidates: { [N in WriteName]: (v: WriteVars[N]) => Keys } = {
   'inquiry.add': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.companies.all, qk.today.all],
   // A price, a "cannot quote" or a chase changes the RFQ page and the board's states, and the supplier's own counts.
   // The Mark won and Split line dialogs read the ranked quotes under the orders root, so they go stale too.
-  'quote.save': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.rfqs.statsAll(), qk.companies.all, qk.intake.all, qk.orders.rankedFor(v.rfqId)],
-  'inquiry.cantQuote': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.rfqs.statsAll(), qk.companies.all, qk.intake.all, qk.orders.rankedFor(v.rfqId)],
+  'quote.save': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.companies.all, qk.intake.all, qk.orders.rankedFor(v.rfqId)],
+  'inquiry.cantQuote': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.companies.all, qk.intake.all, qk.orders.rankedFor(v.rfqId)],
   'inquiry.chase': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists(), qk.companies.all],
   // Bid sent only moves the RFQ itself (and the board's lists).
   'rfq.markBidSent': v => [qk.rfqs.detail(v.rfqId), qk.rfqs.lists()],

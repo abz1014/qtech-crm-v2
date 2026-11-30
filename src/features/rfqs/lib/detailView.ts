@@ -41,43 +41,6 @@ export function itemCoverage(prices: number, waiting: number, responders: number
 
 // ------------------------------------------------------------------------------------------------ suppliers asked
 
-export interface SupplierFacts {
-  asked: number | null
-  replied: number | null
-  median_reply_days: number | null
-}
-
-const timesWord = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
-const daysWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
-
-export interface MemoryLine {
-  text: string
-  /** The wait so far is longer than their usual: shown amber. */
-  late: boolean
-}
-
-/**
- * The memory line under a supplier (C-50). With under 3 asks it only states the counts and says it cannot say more; from 3 asks
- * it adds the usual reply time and, while the supplier is still silent, how long this one has been waiting.
- */
-export function supplierMemoryLine(stats: SupplierFacts | null | undefined, waitingDays: number | null): MemoryLine | null {
-  const asked = stats?.asked ?? 0
-  const replied = stats?.replied ?? 0
-  if (asked <= 0) return null
-  const repliesText = replied === 0 ? 'no reply' : replied === 1 ? '1 reply' : `${replied} replies`
-  if (asked < 3) return { text: `Asked ${timesWord(asked)}, ${repliesText}. Not enough history to say more.`, late: false }
-  const median = stats?.median_reply_days
-  if (median === null || median === undefined) return { text: `Past requests: replied to ${replied} of ${asked}.`, late: false }
-  const usual = Math.max(0, Math.round(median))
-  let text = `Past requests: replied to ${replied} of ${asked} · usually answers ${usual < 1 ? 'the same day' : `in ~${daysWord(usual)}`}`
-  let late = false
-  if (waitingDays !== null) {
-    text += `, now ${daysWord(waitingDays)}`
-    late = waitingDays > usual
-  }
-  return { text, late }
-}
-
 export interface SentLineInput {
   sentOn: string | null
   lastChasedOn: string | null

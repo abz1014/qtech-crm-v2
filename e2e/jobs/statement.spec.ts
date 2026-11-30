@@ -193,7 +193,8 @@ test('weight and country of origin are typed beside the prices in the reply dial
   const s = await seed()
   const name = s.names.silent
   await openAs(page, 'sales', `/jobs/${s.rfq.number}`)
-  await page.getByRole('button', { name: `Enter reply, ${name}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+  await page.getByRole('menuitem', { name: `Enter reply, ${name}`, exact: true }).click()
   const d = page.getByRole('dialog')
   await d.getByLabel(`Price for item 1 from ${name}`).fill('250')
   await d.getByLabel(`Lead time, item 1 from ${name}`).fill('3 weeks')
@@ -206,7 +207,8 @@ test('weight and country of origin are typed beside the prices in the reply dial
   expect(rows.map(r => [Number(r.unit_price), r.weight === null ? null : Number(r.weight), r.weight_unit, r.origin])).toEqual([[250, 1.25, 'lb', 'Italy']])
 
   // edited later from the same dialog, the saved values are there
-  await page.getByRole('button', { name: `Edit reply, ${name}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+  await page.getByRole('menuitem', { name: `Edit reply, ${name}`, exact: true }).click()
   const again = page.getByRole('dialog')
   await expect(again.getByLabel(`Weight of one unit, item 1 from ${name}`)).toHaveValue('1.25')
   await expect(again.getByLabel(`Weight unit, item 1 from ${name}`)).toHaveValue('lb')
