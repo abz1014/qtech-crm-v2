@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { CircleHelp, Search, Settings } from 'lucide-react'
 import { ROLE_LABEL, type SessionUser } from '@/app/session'
@@ -11,6 +12,8 @@ import { searchKeyHint } from '@/ui/paletteSources'
 interface TopBarProps {
   user: SessionUser
   onSearch?: () => void
+  /** The person's own target (TargetSlot), first in the right-hand group. Nothing when they have none. */
+  target?: ReactNode
 }
 
 /*
@@ -18,14 +21,15 @@ interface TopBarProps {
  * Create live in the rail now, so the bar holds only:
  *   Search "Search or jump to" (opens the command palette; the key is in the tooltip, and beside the box for a mouse from 1536 up);
  *   at the right end Help, Settings (an icon with its name below 1536, icon and word from 1536), the role word (1536 up) and the
- *   account initial, which opens the account menu (live TopBar.tsx: kept for every role, gate 2 SU8).
+ *   account initial, which opens the account menu (live TopBar.tsx: kept for every role, gate 2 SU8). Before Help, for anyone with a
+ *   target this quarter, the target chip ("Target 58%" with a ring; TargetSlot).
  * Never wider than the window (e2e/money-books/shell-overflow.spec.ts): the search box is the part that gives.
  * Below 768 the phone band and the bottom bar take over (MobileChrome).
  */
 const utilityLink =
   'inline-flex h-control min-w-control items-center justify-center gap-2 rounded-pill px-2 text-sm font-medium text-fg-2 transition-colors duration-fast ease-out hover:bg-sunken hover:text-fg 2xl:px-3'
 
-export function TopBar({ user, onSearch }: TopBarProps) {
+export function TopBar({ user, onSearch, target }: TopBarProps) {
   const hint = searchKeyHint()
   const { openHelp } = useHelp()
   return (
@@ -56,6 +60,7 @@ export function TopBar({ user, onSearch }: TopBarProps) {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2">
+        {target}
         <button type="button" onClick={() => openHelp()} title="Help" className={utilityLink} data-testid="topbar-help">
           <Icon icon={CircleHelp} />
           <span className="max-2xl:sr-only">Help</span>
