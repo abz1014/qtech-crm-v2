@@ -84,14 +84,13 @@ export function buildSplitPayload(
     const c = choices[it.id] ?? 'none'
     if (c === 'service') line.is_service = true
     else if (c === TYPED) {
-      // Another supplier (0146): named by id, with its price and currency when one was typed. Never a quote line.
+      // Another supplier (0146): named by id, with its price when one was typed. Never a quote line. Always PKR (owner, 30 Nov 2026),
+      // with or without a price, so the lines of one supplier make one PKR supplier order.
       const t = typedSuppliers[it.id]
       if (t) {
         line.supplier_id = t.id
-        if (t.price !== null && t.price >= 0) {
-          line.supplier_unit_price = t.price
-          line.currency = t.currency
-        }
+        line.currency = t.currency
+        if (t.price !== null && t.price >= 0) line.supplier_unit_price = t.price
       }
     } else if (c !== 'none') line.quote_line_id = c
     out.push(line)

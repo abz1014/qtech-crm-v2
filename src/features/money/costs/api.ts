@@ -124,6 +124,54 @@ export async function setCostsComplete(orderId: string, complete: boolean, userI
   if (error) throw error
 }
 
+/** The expected margin of one order (v_order_margin, 0150). Admin only. PKR, GST left out on both sides. */
+export interface OrderMargin {
+  netSale: number | null
+  /** Σ qty x supplier price on the PKR supplier orders (the latest PO price first). */
+  supplierCost: number
+  /** Goods lines with no supplier price or on a supplier order in another currency: not in the supplier cost. */
+  supplierLinesLeftOut: number
+  /** order_costs.freight_estimate_pkr, kept even once freight is booked. */
+  freightEstimate: number | null
+  /** The booked Freight and Clearing expenses, net of input tax; null while none is booked. */
+  freightBooked: number | null
+  /** What the margin counts: booked, else the estimate, else 0. Never both. */
+  freight: number
+  freightSource: 'booked' | 'estimate' | 'none'
+  /** The booked "Courier to customer" expenses. */
+  courier: number
+  /** null while the price basis is unknown. */
+  expectedMargin: number | null
+}
+
+export async function getOrderMargin(orderId: string): Promise<OrderMargin | null> {
+  const { data, error } = await requireSupabase()
+    .from('v_order_margin')
+    .select('net_sale, supplier_cost, supplier_lines_left_out, freight_estimate, freight_booked, freight, freight_source, courier, expected_margin')
+    .eq('order_id', orderId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const num = (v: number | null) => (v == null ? null : Number(v))
+  return {
+    netSale: num(data.net_sale),
+    supplierCost: Number(data.supplier_cost ?? 0),
+    supplierLinesLeftOut: Number(data.supplier_lines_left_out ?? 0),
+    freightEstimate: num(data.freight_estimate),
+    freightBooked: num(data.freight_booked),
+    freight: Number(data.freight ?? 0),
+    freightSource: data.freight_source === 'booked' || data.freight_source === 'estimate' ? data.freight_source : 'none',
+    courier: Number(data.courier ?? 0),
+    expectedMargin: num(data.expected_margin),
+  }
+}
+
+/** Admin. Set (or clear, with null) the order's one freight estimate. order_costs is admin only by row security. */
+export async function setFreightEstimate(orderId: string, value: number | null): Promise<void> {
+  const { error } = await requireSupabase().from('order_costs').upsert({ order_id: orderId, freight_estimate_pkr: value }, { onConflict: 'order_id' })
+  if (error) throw error
+}
+
 /** What came in and went out on one order (v_order_profit, 0137). GST is inside both figures. */
 export interface OrderCash {
   received: number

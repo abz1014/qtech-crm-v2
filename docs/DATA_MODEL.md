@@ -346,6 +346,7 @@ Examples:
 | expected_cost_pkr | numeric(14,2) | yes | — | The single pricing-basis cost figure. CHECK ≥ 0. |
 | costs_complete_at | timestamptz | yes | — | Admin's "costs complete" mark. Margin stays provisional until it is set. |
 | costs_complete_by | uuid FK users RESTRICT | yes | — | Who set the mark. |
+| freight_estimate_pkr | numeric(14,2) | yes | — | *(0150, DECISIONS 2026-11-30)* The admin's freight estimate for the whole order (one forwarder charge, customs and clearing included). CHECK ≥ 0. Replaced in the expected margin by the booked Freight and Clearing expenses once one is booked, never added to them. |
 
 **Why a separate table:** the alternative is column-level permissions. In Supabase, admins and staff log in as the same database role (`authenticated`), so a column restriction would hide the cost from admins too. A 1:1 side table is the smallest model that works.
 
@@ -780,6 +781,7 @@ Delete rules that matter:
   - UNIQUE(user_id, year, quarter).
   - CHECKs: quarter between 1 and 4, year in range, target > 0.
 - `order_costs.expected_cost_pkr` ≥ 0.
+- `order_costs.freight_estimate_pkr` ≥ 0 *(0150)*.
 - `payments_in.credited_user_id`: a BEFORE INSERT trigger fills it from `orders.owner_id` when it's left empty.
 - Every money view filters on the user's role (see §1). The definer functions return rows only to the roles named in §10, and only for an active caller: `current_user_role()` returns NULL for deactivated users, so they get nothing.
 - Row-security rules that do real work:
@@ -868,7 +870,7 @@ Delete rules that matter:
 | | Commissioning | n/a / to plan / planned / done | `needs_commissioning`, `commissioning_planned_on`, `commissioning_done_on`. |
 | | Invoicing | not invoiced / part / fully invoiced | Σ invoice gross vs items gross. |
 | | Payment *(admin; sales through `order_receivables()`; hidden from engineers)* | unpaid / part / settled / overdue | settled means Σ`payments_in.amount` ≥ the gross target, allowing ₨1 for rounding. The gross target is the invoiced gross if any invoice exists, otherwise the gross from the items. Overdue means the earliest invoice date plus `payment_terms_days` is before today and the order isn't settled. An imported invoice with no date (flag `undated`) is dated, for the due date and the aging only, by its order date, else the day it was imported (0076). |
-| | Costs *(admin only)* | provisional / complete | `order_costs.costs_complete_at`. Actual cost = Σ expenses tagged to the order. Expected cost = `order_costs.expected_cost_pkr`. |
+| | Costs *(admin only)* | provisional / complete | `order_costs.costs_complete_at`. Actual cost = Σ expenses tagged to the order. Expected cost = `order_costs.expected_cost_pkr`. Expected margin *(0150, `v_order_margin`)* = net sale − Σ qty × supplier price on PKR supplier orders (latest PO price first) − freight (Σ booked Freight and Clearing expenses net of input tax if any, else `order_costs.freight_estimate_pkr`, else 0; never both) − Σ booked "Courier to customer" expenses. A courier charge is booked by admin or sales from the delivery challan through `record_courier_charge()`. |
 | | Data trust | ok / basis unknown / estimated dates | `legacy_flags`. |
 | **Invoice** | Courier (TCS) | not started / copy received / sent / delivered to client | `copy_received_on`, `tcs_sent_on`, `client_received_on` *(Amendment A3: the last is optional and not in the entry flow)*. |
 | | FBR | pending / generated / receipt received / deposited | The furthest step reached:<br>• deposited if `tax_deposited_on` is set<br>• receipt received if `wasif_receipt_on` is set<br>• generated if `psid` is set, or the row carries the legacy flag `fbr_generated_legacy`<br>• otherwise pending<br>If a later step is set without an earlier one (e.g. deposited with no PSID), it shows as the later step and is reported as an exception.<br>`needsFbrAttention` becomes: `tax_deposited_on` is empty AND the invoice month is before the current month. |

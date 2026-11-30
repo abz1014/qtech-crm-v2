@@ -21,3 +21,12 @@ export async function createChallan(input: { orderId: string; lines: Array<{ ite
   const r = data as unknown as { id: string; order_id: string; number: string; issued_on: string; deliver_to: string | null; notes: string | null; lines: unknown }
   return toChallan(r)
 }
+
+/**
+ * Admin and sales (0150): the courier charge typed on the challan, booked as an expense of the order (Courier to customer, cash, today),
+ * so it reaches the order's cost and expected margin. The database refuses an engineer.
+ */
+export async function recordCourierCharge(input: { orderId: string; amount: number; challanId: string }): Promise<void> {
+  const { error } = await requireSupabase().rpc('record_courier_charge', { p_order_id: input.orderId, p_amount_pkr: input.amount, p_challan_id: input.challanId })
+  if (error) throw error
+}

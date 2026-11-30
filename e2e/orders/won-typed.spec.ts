@@ -6,8 +6,9 @@ import { expect, get, shot } from './fixtures'
 
 /*
  * Quote first (owner, 24 Nov 2026: "we just select the supplier we are going with and the price which the supplier quoted"). Mark won
- * needs no supplier reply in the CRM: "Another supplier" on a line searches every company and takes the price it quoted, with its
- * currency. Lines can go to different suppliers, and each supplier in each currency becomes one supplier order (0146).
+ * needs no supplier reply in the CRM: "Another supplier" on a line searches every company and takes the price it quoted. Everything is
+ * logged in PKR (owner, 30 Nov 2026): the price is typed in PKR without GST, there is no currency to pick, and each supplier becomes one
+ * PKR supplier order (0146).
  */
 
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -60,9 +61,9 @@ test.describe('Mark won with a supplier typed, no reply entered', () => {
     expect(await get(`orders?rfq_id=eq.${s.rfq.id}&select=id`)).toHaveLength(0)
 
     const one = await another(page, 1, s.a.name)
-    await one.getByLabel('Supplier currency, line 1').selectOption('USD')
-    await one.getByLabel('Supplier unit price, line 1').fill('35')
-    await expect(d.getByTestId('convert-item-1-typed-price')).toContainText('USD 35')
+    await expect(one.getByLabel(/currency/i)).toHaveCount(0)
+    await one.getByLabel('Supplier unit price, PKR, without GST, line 1').fill('9800')
+    await expect(d.getByTestId('convert-item-1-typed-price')).toContainText('PKR 9,800')
     await another(page, 2, s.b.name)
     await expect(d.getByTestId('convert-item-2-typed-price')).toContainText('Price later')
     await expect(d).toContainText('2 supplier orders')
@@ -76,15 +77,16 @@ test.describe('Mark won with a supplier typed, no reply entered', () => {
     const lines = await get<{ position: number; supplier_unit_price: number | null; supplier_order_id: string | null }>(
       `order_items?order_id=eq.${order.id}&select=position,supplier_unit_price,supplier_order_id&order=position`,
     )
-    expect(lines.map(l => (l.supplier_unit_price === null ? null : Number(l.supplier_unit_price)))).toEqual([35, null])
+    expect(lines.map(l => (l.supplier_unit_price === null ? null : Number(l.supplier_unit_price)))).toEqual([9800, null])
     const legs = await get<{ id: string; supplier_id: string; currency: string | null; inquiry_id: string | null }>(
       `supplier_orders?order_id=eq.${order.id}&select=id,supplier_id,currency,inquiry_id`,
     )
     expect(legs).toHaveLength(2)
     const legA = legs.find(l => l.supplier_id === s.a.id)!
     const legB = legs.find(l => l.supplier_id === s.b.id)!
-    expect([legA.currency?.trim(), legA.inquiry_id]).toEqual(['USD', null])
-    expect(legB.currency).toBeNull()
+    expect([legA.currency?.trim(), legA.inquiry_id]).toEqual(['PKR', null])
+    // a supplier with no price yet is PKR too: one PKR supplier order per supplier
+    expect(legB.currency?.trim()).toBe('PKR')
     expect(lines.map(l => l.supplier_order_id)).toEqual([legA.id, legB.id])
   })
 })

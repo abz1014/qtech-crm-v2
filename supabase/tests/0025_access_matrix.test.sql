@@ -171,6 +171,7 @@ insert into matrix (kind, obj, variant, admin_ops, sales_ops, engineer_ops) valu
   ('view',  'v_enquiry_costs',     '',           'S',    '',     ''),     -- 0136: what was spent on each enquiry (open, lost or ordered), admin only
   ('view',  'v_wht_deducted',      '',           'S',    '',     ''),     -- 0116: withholding tax the customers deducted, admin only
   ('view',  'v_order_profit',      '',           'S',    '',     ''),     -- 0137: per order, invoiced margin and cash profit, admin only
+  ('view',  'v_order_margin',      '',           'S',    '',     ''),     -- 0150: per order, expected margin (supplier cost, freight, courier), admin only
   ('view',  'v_order_money',       '',           'S',    '',     ''),     -- s10 "v_order_money, v_cash_month, v_payment_net, v_target_progress"
   ('view',  'v_cash_month',        '',           'S',    '',     ''),     -- s10 (same row)
   ('view',  'v_payment_net',       '',           'S',    '',     ''),     -- s10 (same row)
@@ -299,6 +300,7 @@ insert into matrix (kind, obj, variant, admin_ops, sales_ops, engineer_ops) valu
   ('table', 'snoozes',           'until_change', 'SU', 'SU', 'SU'),      -- 0097: "Not ours to chase": each role flips it on its own snoozes
   ('table', 'delivery_challans', '',          'SID',  'SI',   'SI'),      -- 0131: a challan is issued by any active role and never edited; only an admin deletes one
   ('function', 'create_delivery_challan', '',  'X',    'X',    'X'),       -- 0131: issues a challan (its own DC- number); lines and quantities only
+  ('function', 'record_courier_charge', '',    'X',    'X',    ''),        -- 0150: admin and sales book the courier charge typed on a challan; 42501 for an engineer
   ('function', 'next_challan_number', '',      'X',    'X',    'X'),       -- 0131: the next number in the DC- series
   ('function', 'order_visit_summary', '',      '',     '',     ''),        -- 0130: internal (the trigger that keeps the order's visit summary); no client persona
   ('function', 'sync_order_visit_summary', '', '',     '',     ''),        -- 0130: internal; no client persona
@@ -582,7 +584,7 @@ from unnest(array['v_company_roles','v_rfq_state','v_inquiry_state','v_order_sta
                   'v_order_items_total','v_fx_latest','v_supplier_activity','v_supplier_category_evidence','v_supplier_stats',
                   'v_month_pnl','v_month_pnl_live','v_month_expense_category','v_month_team','v_gst_month',
                   'v_month_cash_flow','v_month_cash_out_detail','v_month_profit','v_wht_deducted','v_company_credit','v_order_profit',
-                  'v_report_rfq_outcomes','v_report_float','v_report_clarification_turnaround','v_report_repeat_customers','v_jobs','v_enquiry_costs']) v;   -- A6, P01
+                  'v_report_rfq_outcomes','v_report_float','v_report_clarification_turnaround','v_report_repeat_customers','v_jobs','v_enquiry_costs','v_order_margin']) v;   -- A6, P01
 
 -- ------------------------------------------------------------------ probes: functions (X)
 -- Each call is valid for an authorised caller and rolled back. A call counts as allowed when it returns rows (or a
@@ -639,6 +641,7 @@ insert into probes values
   ('next_invoice_number', '', 'X', 'select * from public.next_invoice_number()'),
   ('next_challan_number', '', 'X', 'select 1 where public.next_challan_number() is not null'),   -- 0131
   ('create_delivery_challan', '', 'X', 'select public.create_delivery_challan(@20)'),   -- 0131: every goods line of the fixture order, rolled back
+  ('record_courier_charge', '', 'X', 'select public.record_courier_charge(@20, 1)'),   -- 0150: admin and sales book a courier charge on the order; rolled back
   ('order_visit_summary', '', 'X', 'select * from public.order_visit_summary(@20)'),   -- 0130
   ('sync_order_visit_summary', '', 'X', 'select public.sync_order_visit_summary(@20)'),   -- 0130
   ('stamp_payment_reminder', '', 'X', 'select 1 from (select public.stamp_payment_reminder(array[@26]) r) x where r > 0'),

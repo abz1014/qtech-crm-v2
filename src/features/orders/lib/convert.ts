@@ -32,7 +32,9 @@ export interface ConvertPayloadLine {
 export interface TypedSupplier {
   id: string
   name: string
+  /** Always "PKR" from Mark won (owner, 30 Nov 2026: everything is logged in PKR). */
   currency: string
+  /** The supplier's unit price in PKR, without GST. */
   price: number | null
 }
 

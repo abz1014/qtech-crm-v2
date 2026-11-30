@@ -322,6 +322,7 @@ export const LABELS: Record<string, Record<string, ColumnSpec>> = {
     costs_complete_at: dt('Costs marked complete'),
     costs_complete_by: hide,
     expected_cost_pkr: m('Expected cost'),
+    freight_estimate_pkr: m('Freight, estimate'),
     order_id: hide,
   },
   order_engineers: { order_id: hide, user_id: r('Engineer') },
