@@ -19,7 +19,8 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.uid(persona), 'role', 'authenticated')::text, true);
     set local role authenticated;
     perform qtech_private.pre_request();
-    execute s into v;
+    -- INTO only for a select: an insert or update without RETURNING refuses INTO (42601)
+    if left(ltrim(lower(s)), 6) = 'select' then execute s into v; else execute s; end if;
     get diagnostics n = row_count;
     d := case when left(ltrim(lower(s)), 6) = 'select' then 'ok:' || coalesce(v, '') when n = 0 then '<none>' else 'ok:' || n end;
     if keep then reset role; perform pg_temp.adm(); return d; end if;
@@ -109,7 +110,7 @@ select is((select expected_margin from public.v_order_margin where order_id = pg
 
 -- ================================================================== admin only
 select is(pg_temp.code_('sales', 'select count(*)::text from public.v_order_margin'), 'ok:0', 'sales see no row');
-select is(pg_temp.code_('engineer', 'select count(*)::text from public.v_order_margin'), 'ok:0', 'an engineer sees no row');
+select is(pg_temp.code_('engineer', 'select count(*)::text from public.v_order_margin'), 'E:42501:', 'an engineer cannot read the margin view at all');
 select isnt(pg_temp.code_('admin', 'select count(*)::text from public.v_order_margin'), 'ok:0', 'the admin sees rows');
 select ok((select coalesce(c.reloptions, '{}') @> array['security_invoker=true'] from pg_class c where c.oid = 'public.v_order_margin'::regclass), 'security_invoker');
 select ok(not exists (select 1 from pg_class c cross join lateral aclexplode(c.relacl) a where c.oid = 'public.v_order_margin'::regclass and a.grantee in (0, 'anon'::regrole::oid)), 'anon and PUBLIC have no privilege on the view');
