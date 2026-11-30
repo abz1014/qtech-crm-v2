@@ -29,7 +29,6 @@ import { awaitingReply, canChaseInquiry, jumpToReplyRow, outstandingItems, reply
 import { ReplyChip, SupplierReplyDialog } from '@/features/rfqs/SupplierReplies'
 import { useReplyDialog } from '@/features/rfqs/useReplyDialog'
 import { SECTION_BOX } from '@/features/rfqs/supplierLook'
-import { SentConfirm } from '@/features/rfqs/SentConfirm'
 import {
   daysSince,
   generateSupplierChase,
@@ -214,7 +213,6 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
                           {label}
                         </Button>
                       )}
-                      {awaiting && !i.sentConfirmedAt ? <SentConfirm rfqId={rfq.id} inquiry={i} variant="later" /> : null}
                       {can && open?.id !== i.id ? <ChaseNow rfq={rfq} items={items} inquiry={i} variant={channel} /> : null}
                       {/* While a card shows, its "Message for" picker reaches the others; with no card, each row offers it. */}
                       {can && !open ? (
