@@ -14,9 +14,9 @@ import { Skeleton } from '@/ui/Skeleton'
 import { DetailPanel } from '@/features/rfqs/DetailPanel'
 import { ItemsPanel } from '@/features/rfqs/ItemsPanel'
 import type { InquiryRow, RfqHeader, RfqItemRow } from '@/features/rfqs/api'
-import { useClarifications, useFxLatest, useRfqAttachments, useRfqHeader, useRfqInquiries, useRfqItems, useSupplierCandidates, useSupplierMemory, useSupplierStatsFor } from '@/features/rfqs/hooks'
+import { useClarifications, useFxLatest, useRfqAttachments, useRfqHeader, useRfqInquiries, useRfqItems, useSupplierCandidates, useSupplierMemory } from '@/features/rfqs/hooks'
 import { toRateTable } from '@/features/rfqs/lib/comparePrices'
-import { isAsked, showBoard, type BoardFilter } from '@/features/rfqs/lib/coverage'
+import { anyReplyEntered, isAsked, showBoard, type BoardFilter } from '@/features/rfqs/lib/coverage'
 import { quotationSent } from '@/features/rfqs/lib/nextAction'
 import type { SuggestionItem } from '@/features/rfqs/lib/supplierSuggestion'
 import { useSuggestLib } from '@/features/rfqs/useSuggestLib'
@@ -172,7 +172,6 @@ function Work({ rfq, itemList, inquiryList, jobKey }: { rfq: RfqHeader; itemList
   )
   const suggestions = suggestResult?.suppliers
   const coverage = lib && suggestResult ? lib.coverageLine(suggestResult.uncovered) : null
-  const stats = useSupplierStatsFor(useMemo(() => inquiryList.map(i => i.supplierId), [inquiryList]))
   const hasPrices = inquiryList.some(i => i.lines.length > 0)
   const askedCount = inquiryList.filter(i => i.sentOn || i.noOfferOn).length
   const nobodyAsked = askedCount === 0
@@ -205,8 +204,11 @@ function Work({ rfq, itemList, inquiryList, jobKey }: { rfq: RfqHeader; itemList
     setReplyFor(s.id)
   }
   const chaseable = inquiryList.filter(i => canChaseInquiry(i, itemList)).length
+  // Quote first (owner, 24 Nov 2026, again 30 Nov): replies are optional, so the "no price yet" line and the board show only once a
+  // reply is entered. Until then nothing here says the quotation waits on the suppliers.
+  const replied = anyReplyEntered(inquiryList)
   // The coverage board, from 5 items or 3 suppliers asked; below that the items list says it all.
-  const board = showBoard(itemList.length, inquiryList.filter(isAsked).length)
+  const board = replied && showBoard(itemList.length, inquiryList.filter(isAsked).length)
   const showGap = () => {
     if (board) {
       setBoardFilter('no-price')
@@ -228,7 +230,7 @@ function Work({ rfq, itemList, inquiryList, jobKey }: { rfq: RfqHeader; itemList
   return (
     <div className="grid gap-4" data-enquiry-work data-chaseable={chaseable}>
       {lastAsk ? <SendToEachCard ask={lastAsk} inquiries={inquiryList} onClose={clearLastAsk} /> : null}
-      {nobodyAsked ? null : (
+      {nobodyAsked || !replied ? null : (
         <Suspense fallback={null}>
           <GapBar items={itemList} inquiries={inquiryList} sent={sent} onShow={showGap} onAsk={askForGap} />
         </Suspense>
@@ -247,7 +249,7 @@ function Work({ rfq, itemList, inquiryList, jobKey }: { rfq: RfqHeader; itemList
             onReplyFrom={onReplyFrom}
           />
         ) : (
-          <SuppliersAsked rfq={rfq} items={itemList} inquiries={inquiryList} stats={stats.data} rates={rates} chase={chaseMode} onFloat={() => setFloating(true)} onReplyFrom={onReplyFrom} openFor={replyFor} onOpened={() => setReplyFor(null)} />
+          <SuppliersAsked rfq={rfq} items={itemList} inquiries={inquiryList} rates={rates} chase={chaseMode} onFloat={() => setFloating(true)} onReplyFrom={onReplyFrom} openFor={replyFor} onOpened={() => setReplyFor(null)} />
         )}
       </Suspense>
       {prices && jobKey && inquiryList.some(i => i.lines.length > 0) ? <StatementDownloads jobKey={jobKey} rfqId={rfq.id} /> : null}

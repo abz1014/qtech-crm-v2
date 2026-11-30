@@ -43,6 +43,14 @@ export function hasReplied(i: CoverageInquiry): boolean {
   return i.lines.length > 0 || Boolean(i.noOfferOn) || i.responseState === 'quoted' || i.responseState === 'no_offer'
 }
 
+/**
+ * Has anyone's reply been entered for this RFQ (a price, a cannot quote, a "quoting later")? Quote first (owner, 24 Nov 2026,
+ * again 30 Nov): replies are optional, so until one is in the page shows no answered counts, no "no price yet" line and no board.
+ */
+export function anyReplyEntered(inquiries: readonly CoverageInquiry[]): boolean {
+  return inquiries.some(i => hasReplied(i) || Object.keys(i.itemDeclines).length > 0 || Object.keys(i.itemWaits ?? {}).length > 0)
+}
+
 /** Asked (sent, or answered): a supplier only on the shortlist is not on the board. */
 export function isAsked(i: CoverageInquiry): boolean {
   return Boolean(i.sentOn) || Boolean(i.noOfferOn) || i.lines.length > 0
@@ -107,18 +115,6 @@ export function supplierCounts(i: CoverageInquiry, items: readonly CoverageItem[
   return { ...counts, asked: items.length - counts['not-asked'], total: items.length }
 }
 
-/** "Asked for all 31 · 4 priced · 1 cannot", "Asked for 5 of 31 · 2 later". */
-export function supplierCountsText(c: SupplierCounts): string {
-  const head = c.asked === c.total ? `Asked for all ${c.total}` : `Asked for ${c.asked} of ${c.total}`
-  const parts = [
-    c.priced ? `${c.priced} priced` : '',
-    c.later ? `${c.later} later` : '',
-    c.cannot ? `${c.cannot} cannot` : '',
-    c['left-out'] ? `${c['left-out']} left out` : '',
-  ].filter(Boolean)
-  return [head, ...parts].join(' · ')
-}
-
 /** no-reply: asked, nothing back. later: something still promised. done: every asked item answered. shortlist: not asked yet. */
 export type SupplierStage = 'no-reply' | 'later' | 'done' | 'shortlist'
 const STAGE_ORDER: Record<SupplierStage, number> = { 'no-reply': 0, later: 1, done: 2, shortlist: 3 }
@@ -137,15 +133,6 @@ export function sortSuppliers<T extends CoverageInquiry>(inquiries: readonly T[]
     .map((i, n) => ({ i, n, s: STAGE_ORDER[supplierStage(i, items)] }))
     .sort((a, b) => a.s - b.s || a.n - b.n)
     .map(x => x.i)
-}
-
-/** "8 asked · 2 local, 6 international". A supplier with no country is counted as asked only. */
-export function askedReachText(inquiries: readonly CoverageInquiry[]): string {
-  const asked = inquiries.filter(isAsked)
-  const local = asked.filter(i => supplierReach(i.supplierCountry) === 'local').length
-  const intl = asked.filter(i => supplierReach(i.supplierCountry) === 'international').length
-  const reach = [local ? `${local} local` : '', intl ? `${intl} international` : ''].filter(Boolean).join(', ')
-  return reach ? `${asked.length} asked · ${reach}` : `${asked.length} asked`
 }
 
 /** The board shows from 5 items or 3 suppliers asked; below that the items list says it all. */

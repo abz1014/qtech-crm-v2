@@ -85,7 +85,7 @@ function renderWith(items: RfqItemRow[], inq: InquiryRow = inquiry, onCall: (cal
       <SessionContext.Provider value={{ status: 'signed-in', user: { id: 'u1', name: 'Ayesha Rana', role } }}>
         <MemoryRouter>
           <ToastProvider>
-            <SuppliersAsked rfq={rfq} items={items} inquiries={[inq]} stats={undefined} onFloat={() => undefined} />
+            <SuppliersAsked rfq={rfq} items={items} inquiries={[inq]} onFloat={() => undefined} />
           </ToastProvider>
         </MemoryRouter>
       </SessionContext.Provider>
@@ -113,16 +113,17 @@ describe('SuppliersAsked escalation', () => {
 describe('SuppliersAsked reply, by role (owner decision 2026-10-22: engineers see and write no prices)', () => {
   const items: RfqItemRow[] = [{ id: 'it-1', number: 1, description: 'Hach HQ1110 meter', brandId: 'b-hach', brandName: 'Hach', familyId: null, qty: 1, unit: 'pcs' }]
 
-  it('sales: Enter reply opens the price form', async () => {
+  it('sales: Enter a supplier reply opens the price form', async () => {
     const user = userEvent.setup()
     renderWith(items)
-    await user.click(screen.getByRole('button', { name: /^Enter reply, / }))
+    await user.click(screen.getByRole('button', { name: /Enter a supplier reply/ }))
+    await user.click(screen.getByRole('menuitem', { name: /^Enter reply, / }))
     expect(await screen.findByRole('textbox', { name: /^Price for item 1 from / })).toBeInTheDocument()
   })
 
   it('an engineer has no Enter or Edit reply, and no price form opens even when asked for from elsewhere', async () => {
     renderWith(items, inquiry, () => undefined, 'engineer')
-    expect(screen.queryByRole('button', { name: /^(Enter|Edit) reply, / })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Enter a supplier reply/ })).toBeNull()
     window.dispatchEvent(new CustomEvent('qtech:open-reply', { detail: { inquiryId: inquiry.id, itemId: 'it-1' } }))
     await new Promise(r => setTimeout(r, 0))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -229,7 +230,7 @@ describe('SuppliersAsked: each supplier once, with its reply (grade-B R2, R3, R4
         <SessionContext.Provider value={{ status: 'signed-in', user: { id: 'u1', name: 'Ayesha Rana', role: 'sales' } }}>
           <MemoryRouter>
             <ToastProvider>
-              <SuppliersAsked rfq={rfq} items={meter} inquiries={Array.isArray(inq) ? inq : [inq]} stats={undefined} chase={chase} jump={jump} onFloat={() => undefined} />
+              <SuppliersAsked rfq={rfq} items={meter} inquiries={Array.isArray(inq) ? inq : [inq]} chase={chase} jump={jump} onFloat={() => undefined} />
             </ToastProvider>
           </MemoryRouter>
         </SessionContext.Provider>
@@ -237,11 +238,56 @@ describe('SuppliersAsked: each supplier once, with its reply (grade-B R2, R3, R4
     )
   }
 
-  it('Enter reply opens the price form for that supplier only when tapped', async () => {
+  it('a supplier with no reply is a plain row: name, when asked, Follow up and Show message, nothing waiting', () => {
+    renderMode('card', { ...inquiry, chaseCount: 0, lastChasedOn: null })
+    const row = document.querySelector('[data-supplier-asked="s-silent"]') as HTMLElement
+    expect(row).toHaveTextContent('Silent Traders')
+    expect(row).toHaveTextContent('Asked Thu 1 Oct')
+    expect(within(row).getByRole('button', { name: 'Follow up with Silent Traders' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Show message, Silent Traders' })).toBeInTheDocument()
+    // Quote first (owner, 30 Nov 2026): replies are optional, so nothing says the supplier is awaited.
+    expect(row.textContent).not.toMatch(/Waiting|No reply|since asked|Past requests|Asked for all/)
+    expect(row.querySelector('[data-status]')).toBeNull()
+    expect(within(row).queryByRole('button', { name: /reply/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Ask more suppliers' })).toBeInTheDocument()
+  })
+
+  it('a supplier whose reply is in shows its chip; the reply menu says Edit reply for them', async () => {
+    const user = userEvent.setup()
+    renderMode('button', [priced, { ...inquiry, chaseCount: 0, lastChasedOn: null }])
+    const row = document.querySelector('[data-supplier-asked="s-priced"]') as HTMLElement
+    expect(row.querySelector('[data-status^="inquiry:"]')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: /Enter a supplier reply/ }))
+    expect(screen.getByRole('menuitem', { name: 'Edit reply, Priced Ltd' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Enter reply, Silent Traders' })).toBeInTheDocument()
+  })
+
+  it('Another supplier in the reply menu starts the reply from someone not asked here', async () => {
+    const user = userEvent.setup()
+    const onReplyFrom = vi.fn()
+    installFakeDb(() => ({ data: [] }))
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionContext.Provider value={{ status: 'signed-in', user: { id: 'u1', name: 'Ayesha Rana', role: 'sales' } }}>
+          <MemoryRouter>
+            <ToastProvider>
+              <SuppliersAsked rfq={rfq} items={meter} inquiries={[inquiry]} onFloat={() => undefined} onReplyFrom={onReplyFrom} />
+            </ToastProvider>
+          </MemoryRouter>
+        </SessionContext.Provider>
+      </QueryClientProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: /Enter a supplier reply/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Another supplier' }))
+    expect(onReplyFrom).toHaveBeenCalledTimes(1)
+  })
+
+  it('Enter reply opens the price form for that supplier only when chosen', async () => {
     const user = userEvent.setup()
     renderMode('card')
     expect(screen.queryByRole('textbox', { name: 'Price for item 1 from Silent Traders' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Enter reply, Silent Traders' }))
+    await user.click(screen.getByRole('button', { name: /Enter a supplier reply/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Enter reply, Silent Traders' }))
     const dialog = await screen.findByRole('dialog', { name: 'Silent Traders' })
     expect(within(dialog).getByRole('textbox', { name: 'Price for item 1 from Silent Traders' })).toBeInTheDocument()
   })
@@ -300,12 +346,12 @@ describe('SuppliersAsked: each supplier once, with its reply (grade-B R2, R3, R4
       renderMode('button', [priced, { ...inquiry, chaseCount: 0, lastChasedOn: null }], true)
       const toggle = screen.getByRole('button', { name: /Priced Ltd/ })
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByRole('button', { name: 'Edit reply, Priced Ltd' })).toBeNull()
+      expect(document.getElementById('supplier-asked-i-3')).toBeNull()
       await user.click(toggle)
       expect(toggle).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByRole('button', { name: 'Edit reply, Priced Ltd' })).toBeInTheDocument()
-      // Still waiting: in full, and where the page opened.
-      expect(screen.getByRole('button', { name: 'Enter reply, Silent Traders' })).toBeInTheDocument()
+      expect(document.getElementById('supplier-asked-i-3')).not.toBeNull()
+      // No reply yet: in full, and where the page opened.
+      expect(screen.getByRole('button', { name: 'Follow up with Silent Traders' })).toBeInTheDocument()
       expect(seen).toEqual(['s-silent'])
     } finally {
       Element.prototype.scrollIntoView = scroll
@@ -313,10 +359,10 @@ describe('SuppliersAsked: each supplier once, with its reply (grade-B R2, R3, R4
     }
   })
 
-  it("a supplier who cannot quote shows Take back instead of Enter reply", () => {
+  it('a supplier who cannot quote shows the reason and Take back on its row', () => {
     renderMode('card', { ...inquiry, noOfferOn: '2026-10-03', noOfferReason: 'other' })
     expect(screen.getByRole('button', { name: "Take back cannot quote, Silent Traders" })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Enter reply/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Enter reply/ })).toBeNull()
   })
 })
 

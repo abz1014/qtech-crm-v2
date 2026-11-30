@@ -412,6 +412,22 @@ describe('Job page: the stage list', () => {
     expect(engRow.textContent).not.toMatch(/QT-|supplier/i)
   })
 
+  it('quote first: with no supplier reply entered the Quotation row says how many were asked, not "0 of 2 answered" (owner, 30 Nov 2026)', async () => {
+    const j = job({ stage: 'prices_in', stageDetail: null, orderId: null })
+    const silent = { id: 'q-a', supplierId: 's-a', supplierName: 'Alpha', supplierCountry: 'China', sentOn: '2026-11-30', lastChasedOn: null, lastRelayedAt: null, noOfferOn: null, noOfferReason: null, itemDeclines: {}, chaseCount: 0, notes: null, contactName: null, contactPhone: null, lastCurrency: null, responseState: 'awaiting', contactState: null, itemsQuoted: 0, lines: [] }
+    const both = [silent, { ...silent, id: 'q-b', supplierId: 's-b', supplierName: 'Beta' }]
+    const { container } = mount(j, 'sales', c => c.setQueryData([...qk.rfqs.part('r1', 'inquiries'), 'prices'], both))
+    await screen.findByRole('heading', { level: 1 })
+    const row = container.querySelector('#stage-1') as HTMLElement
+    expect(row).toHaveTextContent('2 suppliers asked')
+    expect(row.textContent).not.toMatch(/answered/)
+    cleanup()
+    // once a reply is in, the count of answers shows as before
+    const replied = mount(j, 'sales', c => c.setQueryData([...qk.rfqs.part('r1', 'inquiries'), 'prices'], [{ ...both[0], itemsQuoted: 1 }, both[1]]))
+    await screen.findByRole('heading', { level: 1 })
+    expect(replied.container.querySelector('#stage-1')).toHaveTextContent('1 of 2 answered')
+  })
+
   it('quote first: a job past Quotation with no quotation recorded and nobody asked says so, not "No supplier asked yet"', async () => {
     const { container } = mount(job({ stage: 'ordered', stageDetail: 'to source' }), 'sales')
     await screen.findByRole('heading', { level: 1 })
