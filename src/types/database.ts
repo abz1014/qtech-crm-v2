@@ -1423,14 +1423,14 @@ isOneToOne: true
                   ]
                 },"order_costs": {
                   Row: {
-                    "costs_complete_at": string | null,"costs_complete_by": string | null,"created_at": string,"created_by": string | null,"expected_cost_pkr": number | null,"order_id": string,"updated_at": string
+                    "costs_complete_at": string | null,"costs_complete_by": string | null,"created_at": string,"created_by": string | null,"expected_cost_pkr": number | null,"freight_estimate_pkr": number | null,"order_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"order_id": string,"updated_at"?: string
+                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"freight_estimate_pkr"?: number | null,"order_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"order_id"?: string,"updated_at"?: string
+                    "costs_complete_at"?: string | null,"costs_complete_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_cost_pkr"?: number | null,"freight_estimate_pkr"?: number | null,"order_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2642,6 +2642,12 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"v_order_margin": {
+                  Row: {
+                    "courier": number | null,"expected_margin": number | null,"freight": number | null,"freight_booked": number | null,"freight_estimate": number | null,"freight_source": string | null,"net_sale": number | null,"order_id": string | null,"supplier_cost": number | null,"supplier_lines_left_out": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: []
                 },"v_order_money": {
                   Row: {
                     "actual_cost": number | null,"basis": string | null,"company_id": string | null,"costs_state": string | null,"data_trust": string | null,"due_on": string | null,"expected_cost": number | null,"gross_target": number | null,"margin": number | null,"margin_state": string | null,"net_sale": number | null,"order_id": string | null,"order_number": number | null,"overpaid_by": number | null,"owner_id": string | null,"payment_state": string | null,"receivable": number | null,"settled": number | null,"settled_ok": boolean | null
@@ -3428,6 +3434,9 @@ isOneToOne: false
                            },
 "record_payment":
 { Args: { "p_amount": number,"p_confirm_duplicate"?: boolean,"p_id": string,"p_invoice_id"?: string,"p_order_id": string,"p_paid_via"?: string,"p_received_on": string,"p_reference"?: string,"p_wht_amount"?: number,"p_wht_certificate"?: string }; Returns: undefined
+                           },
+"record_courier_charge":
+{ Args: { "p_amount_pkr": number,"p_challan_id"?: string,"p_order_id": string }; Returns: string
                            },
 "record_refund":
 { Args: { "p_amount": number,"p_company_id": string,"p_confirm_duplicate"?: boolean,"p_id": string,"p_order_id"?: string,"p_paid_via"?: string,"p_reason"?: string,"p_reference"?: string,"p_refunded_on": string }; Returns: undefined

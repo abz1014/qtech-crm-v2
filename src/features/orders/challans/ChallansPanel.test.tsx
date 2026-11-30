@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeDb, opArgs, type FakeCall } from '@/test/fakeSupabase'
 import { ToastProvider } from '@/ui/Toast'
+import { SessionContext } from '@/app/session'
 import type { OrderItemRow } from '@/features/orders/api'
 import { header } from '@/features/orders/lib/stepFixtures'
 import { ChallansPanel } from '@/features/orders/challans/ChallansPanel'
@@ -42,16 +43,17 @@ function db(extra?: (c: FakeCall) => { data?: unknown } | undefined) {
   })
 }
 
-function mount(order = ORDER) {
+function mount(order = ORDER, role?: 'admin' | 'sales' | 'engineer') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   qc.setQueryData(['settings', 'profile'], { legal_name: 'Q-Tech', address: null, phone: null, email: null, website: null })
-  return render(
+  const panel = (
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <ChallansPanel order={order} items={ITEMS} />
       </ToastProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  return render(role ? <SessionContext.Provider value={{ status: 'signed-in', user: { id: 'u1', name: 'Sana', role } }}>{panel}</SessionContext.Provider> : panel)
 }
 
 describe('Delivery challans', () => {
@@ -119,6 +121,40 @@ describe('Delivery challans', () => {
     expect(await within(region).findByRole('button', { name: 'Download challan DC-0001' })).toBeInTheDocument()
     expect(within(region).queryByRole('status', { name: 'Loading challans' })).toBeNull()
     expect(within(region).getByRole('button', { name: 'New challan' })).toBeInTheDocument()
+  })
+
+  it('never shows an engineer the courier charges', async () => {
+    fake = db()
+    const user = userEvent.setup()
+    mount(ORDER, 'engineer')
+    await user.click(await screen.findByRole('button', { name: 'New challan' }))
+    expect(screen.queryByLabelText(/Courier charges/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Courier|PKR/)
+  })
+
+  it('lets sales type the courier charges in PKR and books them as a cost of the order', async () => {
+    fake = db(c => (c.target === 'rpc:record_courier_charge' ? { data: 'x1' } : undefined))
+    const user = userEvent.setup()
+    mount(ORDER, 'sales')
+    await user.click(await screen.findByRole('button', { name: 'New challan' }))
+    await user.type(screen.getByLabelText(/Courier charges, PKR/), '850')
+    await user.click(screen.getByRole('button', { name: 'Issue and download' }))
+    await waitFor(() => expect(fake?.calls.some(c => c.target === 'rpc:record_courier_charge')).toBe(true))
+    const call = fake!.calls.find(c => c.target === 'rpc:record_courier_charge')!
+    expect(opArgs(call, 'args')?.[0]).toEqual({ p_order_id: 'o', p_amount_pkr: 850, p_challan_id: 'c2' })
+    const issue = fake!.calls.find(c => c.target === 'rpc:create_delivery_challan')!
+    expect(JSON.stringify(opArgs(issue, 'args'))).not.toMatch(/850/)
+  })
+
+  it('books nothing when the courier charges are left empty', async () => {
+    fake = db()
+    const user = userEvent.setup()
+    mount(ORDER, 'admin')
+    await user.click(await screen.findByRole('button', { name: 'New challan' }))
+    expect(screen.getByLabelText(/Courier charges, PKR/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Issue and download' }))
+    await waitFor(() => expect(made.files).toEqual(['DC-0002']))
+    expect(fake?.calls.some(c => c.target === 'rpc:record_courier_charge')).toBe(false)
   })
 
   it('says so before the first challan', async () => {

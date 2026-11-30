@@ -23,6 +23,8 @@ import { HasPricesToggle } from '@/features/rfqs/HasPricesToggle'
 import { JobSlot, type JobContext } from '@/features/jobs/slots'
 import { latestQuotation } from '@/features/jobs/lib/latestQuotation'
 import { ImportedNote } from '@/features/jobs/ImportedNote'
+import { useOrderMargin } from '@/features/money/costs/hooks'
+import { marginParts } from '@/features/money/lib/expectedMargin'
 
 /*
  * The rest of the job page's one list (clarity redesign), after the seven steps: Contact (name, Call, WhatsApp always in view), Money (PKR)
@@ -157,8 +159,26 @@ export function MoneyRow({ data, hasOrder }: { data: JobData; hasOrder: boolean 
         <dt className="text-fg-2">Profit</dt>
         <dd className="pl-4 text-right">{final && m.margin !== null ? <Money value={m.margin} prefix={false} /> : <span className="text-fg-muted">Not known yet</span>}</dd>
       </dl>
+      {data.order?.data?.id ? <ExpectedMarginRows orderId={data.order.data.id} /> : null}
       {!final && costs > 0 ? <p className="mt-3 text-base text-fg-muted">Freight and clearing may still come. Profit shows when the costs are marked final.</p> : null}
     </>,
+  )
+}
+
+/** Admin only (the job page mounts the Money row only for an admin): the expected margin (v_order_margin, 0150), drawn once the row is open. */
+function ExpectedMarginRows({ orderId }: { orderId: string }) {
+  const em = useOrderMargin(orderId, true).data
+  if (!em || em.expectedMargin === null) return null
+  return (
+    <>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-2 text-base">
+        <dt className="text-fg-2">Expected margin</dt>
+        <dd className="pl-4 text-right" data-testid="job-expected-margin">
+          <Money value={em.expectedMargin} prefix={false} />
+        </dd>
+      </dl>
+      <p className="mt-1 text-base text-fg-muted">{marginParts(em)}</p>
+    </>
   )
 }
 
