@@ -100,7 +100,10 @@ describe('search button and Cmd/Ctrl+K open the palette (U08)', () => {
       expect.arrayContaining([expect.stringContaining('New RFQ'), expect.stringContaining('Go to Home')]),
     )
     // the old word still finds its new home
-    await user.keyboard('rfq{Enter}')
+    await user.keyboard('rfq')
+    // Enter only once the typed word has filtered the list: on a busy runner Enter used to land on an idle row first
+    await waitFor(() => expect(within(dlg).getAllByRole('option')[0].textContent).toMatch(/Jobs/), { timeout: 10_000 })
+    await user.keyboard('{Enter}')
     // the palette's lazy rows and the route change can take a few seconds on a busy CI runner
     expect(await screen.findByText('Jobs page', {}, { timeout: 10_000 })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
