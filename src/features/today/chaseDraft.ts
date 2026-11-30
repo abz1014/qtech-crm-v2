@@ -1,27 +1,23 @@
 // Today (R16): the prepared draft for a chase item, both channels at once, from the facts already on screen.
 // Pure: no database, no clock (today comes in). The generators live in features/rfqs/lib (one source of truth).
 
-import { daysBetween } from '@/features/rfqs/lib/dateText'
 import { rfqRef } from '@/lib/refs'
 import {
   generateCustomerChase,
   generateGoodsChase,
   generatePaymentReminder,
-  generateSupplierChase,
   type ChaseSignature,
   type ChaseText,
   type CustomerChase,
   type GoodsChase,
   type PaymentReminder,
-  type SupplierChase,
 } from '@/features/rfqs/lib'
 import type { Recipient } from '@/features/rfqs/ChaseParts'
-import type { InquiryRow, RfqItemRow } from '@/features/rfqs/api'
 import type { LegDraftData, PaymentDraftData } from '@/features/today/api'
 import type { ClarificationFact, LegFact, ReceivableFact, RfqFact } from '@/features/today/types'
 
 export interface Draft {
-  kind: 'customer' | 'supplier' | 'goods' | 'payment'
+  kind: 'customer' | 'goods' | 'payment'
   contact: Recipient | null
   whatsapp: ChaseText
   email: ChaseText
@@ -71,42 +67,6 @@ export function buildCustomerDraft(input: {
     }),
   )
   return { kind: 'customer', contact: input.contact, ...t, countAfter: askCount + 1, answerBy: t.whatsapp.confirmBy, firm: t.whatsapp.kind === 'firm' }
-}
-
-export function buildSupplierDraft(input: {
-  rfq: RfqFact
-  inquiry: InquiryRow
-  items: readonly RfqItemRow[]
-  today: string
-  signature: ChaseSignature
-}): Draft | null {
-  const { inquiry, items } = input
-  const priced = items.filter(it => inquiry.lines.some(l => l.itemId === it.id))
-  const outstanding = items.filter(it => !inquiry.lines.some(l => l.itemId === it.id) && !inquiry.itemDeclines[it.id])
-  if (!inquiry.sentOn || inquiry.noOfferOn || outstanding.length === 0) return null
-  const t = both<SupplierChase>(variant =>
-    generateSupplierChase({
-      rfqRef: rfqRef(input.rfq.number),
-      sentOn: inquiry.sentOn,
-      dueOn: input.rfq.dueOn,
-      today: input.today,
-      chaseCount: inquiry.chaseCount,
-      contactName: inquiry.contactName,
-      pricedNumbers: priced.map(it => it.number),
-      items: outstanding.map(it => ({ number: it.number, description: it.description, brandName: it.brandName, qty: it.qty, unit: it.unit })),
-      signature: input.signature,
-      variant,
-      ageDays: inquiry.sentOn ? daysBetween(inquiry.sentOn, input.today) : null,
-    }),
-  )
-  return {
-    kind: 'supplier',
-    contact: inquiry.contactName ? { name: inquiry.contactName, phone: inquiry.contactPhone, email: inquiry.contactEmail ?? null } : null,
-    ...t,
-    countAfter: inquiry.chaseCount + 1,
-    answerBy: t.whatsapp.replyBy,
-    firm: inquiry.sentOn ? daysBetween(inquiry.sentOn, input.today) > 30 : false,
-  }
 }
 
 export function buildGoodsDraft(input: { leg: LegFact; data: LegDraftData; today: string; signature: ChaseSignature }): Draft | null {

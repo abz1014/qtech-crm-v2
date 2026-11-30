@@ -6,13 +6,12 @@ keywords: suppliers, enquiry, float, prices, quote, whatsapp, message, ask more
 screens: /rfqs, /jobs
 related: supplier-prices
 ---
-1. After [Looks right: find suppliers], the usual suppliers are already ticked. Tick or untick any.
-2. Select [Write the message] and check it.
-3. Select [Copy message for N suppliers].
-4. Under [Send it to each supplier], select [Open in WhatsApp] for each one and press Send there.
-5. When it asks [Confirm the message was sent], select [Yes, sent]. Select [Not yet] if you did not. Until you say yes, the RFQ shows Asked, never Sent.
-6. Later, to ask more: open the RFQ and select [Ask more suppliers].
+1. Open the job. Under [Suppliers to ask], the usual suppliers are already ticked. Tick or untick any.
+2. Check the items to ask about, then select [Copy message for N suppliers].
+3. Under [Send it to each supplier], select [Open in WhatsApp] for each one and press Send there.
+4. Select [Done] when every message is sent.
+5. Later, to ask more: open the job and select [Ask more suppliers].
 
-Tip: An item with no supplier ticked is named under the list; select [Tick] to add the supplier that carries its brand.
+Tip: Asking suppliers is optional. The task is sending the quotation. Under [Suppliers asked], the job shows who has not replied yet.
 
 Safe to try: wrong supplier? Select [Undo] on the message at the bottom.

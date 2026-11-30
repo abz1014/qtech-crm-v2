@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { InquiryRow, RfqItemRow } from '@/features/rfqs/api'
-import { buildCustomerDraft, buildGoodsDraft, buildPaymentDraft, buildSupplierDraft } from './chaseDraft'
+import { buildCustomerDraft, buildGoodsDraft, buildPaymentDraft } from './chaseDraft'
 import { excerptOf } from './chaseMemory'
 import { agoText, chasedAgo, distanceText, headerDate, waitingLine } from './text'
 import { millions, quarterStart, roundToTile, targetWorking } from './targetModel'
@@ -32,35 +31,6 @@ describe('drafts', () => {
   it('customer: firmer when the first ask is over 30 days old', () => {
     const d = buildCustomerDraft({ rfq: { ...rfq, dueOn: null }, contact: null, questions: [q({ firstAskedOn: '2026-10-01', lastAskedOn: '2026-10-15' })], today: TODAY, signature: sig })
     expect(d?.firm).toBe(true)
-  })
-
-  const items: RfqItemRow[] = [
-    { id: 'i1', number: 1, description: 'Flow meter', brandId: null, brandName: null, familyId: null, qty: 2, unit: 'nos' },
-    { id: 'i2', number: 2, description: 'Transmitter', brandId: null, brandName: null, familyId: null, qty: 3, unit: 'nos' },
-  ]
-  const inquiry = (o: Partial<InquiryRow> = {}): InquiryRow => ({
-    id: 'q1', supplierId: 's1', supplierName: 'Metro', supplierCountry: null, sentOn: '2026-11-23', lastChasedOn: null, lastRelayedAt: null, noOfferOn: null, noOfferReason: null,
-    itemDeclines: {}, chaseCount: 0, notes: null, contactName: 'Mr. Imran', contactPhone: '0321', contactEmail: null, lastCurrency: null, responseState: 'awaiting', contactState: 'sent', itemsQuoted: 0, lines: [], ...o,
-  })
-  it('supplier: lists the unpriced items only and thanks for the priced one', () => {
-    const d = buildSupplierDraft({ rfq, inquiry: inquiry({ lines: [{ id: 'l', inquiryId: 'q1', itemId: 'i1', unitPrice: 1, currency: 'USD', leadTime: null, inStock: null, fxRatePkr: null, fxRateOn: null }] }), items, today: TODAY, signature: sig })
-    expect(d?.whatsapp.body).toContain('Thank you for pricing item 1')
-    expect(d?.whatsapp.body).toContain('2. Transmitter, 3 nos')
-    expect(d?.whatsapp.body).not.toContain('1. Flow meter')
-    expect(d?.countAfter).toBe(1)
-  })
-  it('supplier: the contact carries the email, so Open in email has an address', () => {
-    const d = buildSupplierDraft({ rfq, inquiry: inquiry({ contactEmail: 'imran@metro.example' }), items, today: TODAY, signature: sig })
-    expect(d?.contact).toEqual({ name: 'Mr. Imran', phone: '0321', email: 'imran@metro.example' })
-  })
-  it('supplier: nothing to ask when everything is priced or declined, or the supplier said no', () => {
-    expect(buildSupplierDraft({ rfq, inquiry: inquiry({ itemDeclines: { i1: 'x', i2: 'x' } }), items, today: TODAY, signature: sig })).toBeNull()
-    expect(buildSupplierDraft({ rfq, inquiry: inquiry({ noOfferOn: '2026-11-25' }), items, today: TODAY, signature: sig })).toBeNull()
-  })
-  it('supplier: over 30 days since the enquiry is firmer', () => {
-    const d = buildSupplierDraft({ rfq, inquiry: inquiry({ sentOn: '2026-10-20' }), items, today: TODAY, signature: sig })
-    expect(d?.firm).toBe(true)
-    expect(d?.whatsapp.body).toContain('over a month')
   })
 
   const leg: LegFact = {

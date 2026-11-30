@@ -30,7 +30,6 @@ export const ACTION_LABEL: Record<RuleKey, string> = {
   chase_customer: 'Follow up',
   relay_answers: 'Send answers',
   not_floated: 'Send quotation',
-  chase_supplier: 'Follow up',
   bid_due: 'Send quotation',
   decision_overdue: 'Follow up',
   payment_overdue: 'Copy reminder',
@@ -55,7 +54,7 @@ export const ACTION_LABEL: Record<RuleKey, string> = {
 }
 
 /** Rules whose button opens the prepared message (the context pane holds Copy, Open in WhatsApp and Mark chased). */
-const MESSAGE_RULES: ReadonlySet<RuleKey> = new Set<RuleKey>(['chase_customer', 'chase_supplier', 'goods_late', 'payment_overdue'])
+const MESSAGE_RULES: ReadonlySet<RuleKey> = new Set<RuleKey>(['chase_customer', 'goods_late', 'payment_overdue'])
 export const opensMessage = (rule: RuleKey): boolean => MESSAGE_RULES.has(rule)
 
 /** 0138: the recurring-bills row opens its pane too: the amounts to check and the one Record all button. */
