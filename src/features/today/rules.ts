@@ -11,7 +11,6 @@
 import { addBusinessDays, addDays, businessDaysBetween, daysBetween, longDay, parseDay } from '@/features/rfqs/lib/dateText'
 import { isBidClose } from '@/features/rfqs/lib/customerChase'
 import { timeText } from '@/features/rfqs/lib/chaseCommon'
-import { supplierReplyBy } from '@/features/rfqs/lib/supplierChase'
 import { formatShortDate } from '@/lib/formatDay'
 import { formatAmount } from '@/lib/money'
 import { orderRef, rfqRef } from '@/lib/refs'
@@ -40,10 +39,6 @@ import {
 export const THRESHOLDS = {
   /** A customer chase is due when the last ask is this old. */
   customerChaseDays: 3,
-  /** A supplier chase is due this long after the last contact, or the supplier's median reply plus one when it has 3 or more replies. */
-  supplierChaseMinDays: 2,
-  /** Replies needed before the supplier's own median is trusted. */
-  supplierMedianMinReplies: 3,
   /** Goods chase cooldown. */
   goodsChaseDays: 3,
   /** Payment reminder cooldown (DATA_MODEL: overdue and not reminded in the last 7 days). */
@@ -60,8 +55,6 @@ export const THRESHOLDS = {
   soonDays: 5,
   /** Escalation: asks with no answer. */
   customerEscalationAsks: 3,
-  /** Escalation: supplier chases with no price. */
-  supplierEscalationChases: 2,
   /** An order delivered (goods and commissioning) is due an invoice this many working days after the delivery. */
   invoiceAfterDeliveryDays: 1,
   /** Goods delivered but commissioning not marked done: the invoice is still due, after this many working days. */
@@ -276,62 +269,6 @@ export function ruleNotFloated(ctx: TodayInputs): Entry[] {
         ctx.today,
       ),
     )
-  }
-  return out
-}
-
-/**
- * Supplier quote chase: sent, no quote and no "cannot offer", and the time since the last contact (the last chase, else the
- * send) is at least max(2, the supplier's median reply days + 1 when it has 3 or more replies); or the reply-by date has
- * passed without a chase since. A bid due within 3 working days shortens the wait to 1.
- */
-/** The base wait after a supplier chase: max(2, the supplier's median reply days + 1 when it has 3 or more replies). */
-export function supplierChaseBaseDays(i: { replied: number; medianReplyDays: number | null }): number {
-  const median = i.replied >= THRESHOLDS.supplierMedianMinReplies && i.medianReplyDays !== null ? Math.ceil(i.medianReplyDays) + 1 : 0
-  return Math.max(THRESHOLDS.supplierChaseMinDays, median)
-}
-
-export function ruleChaseSupplier(ctx: TodayInputs): Entry[] {
-  const rfqs = new Map(ctx.rfqs.map(r => [r.id, r]))
-  const out: Entry[] = []
-  for (const i of ctx.inquiries) {
-    const r = rfqs.get(i.rfqId)
-    if (!r || !i.sentOn || i.responseState !== 'awaiting' || r.bidState !== 'to_bid' || !routesToUser(r.ownerId, ctx)) continue
-    const base = supplierChaseBaseDays(i)
-    const lastTouchOn = i.lastChasedOn ?? i.sentOn
-    let w = chaseState({ lastTouchOn, waitDays: cooldownDays(base, r.dueOn, ctx.today), chased: i.chaseCount > 0, today: ctx.today })
-    let replyByHit: string | null = null
-    if (w.state !== 'active') {
-      const replyBy = supplierReplyBy(r.dueOn, i.sentOn)
-      if (replyBy && ctx.today > replyBy && (i.lastChasedOn === null || i.lastChasedOn <= replyBy)) {
-        replyByHit = replyBy
-        w = { state: 'active', nextNudgeOn: ctx.today }
-      }
-    }
-    const actionOn = replyByHit ?? w.nextNudgeOn // last contact + the wait, or the reply-by date once it has passed
-    const item = build(
-      {
-        rule: 'chase_supplier',
-        subjectId: i.id,
-        tab: tabFor('chase_supplier'),
-        title: 'Follow up with supplier: price awaited',
-        waitingTitle: 'Supplier followed up',
-        ref: rfqRef(r.number),
-        party: i.supplierName,
-        actionDueOn: actionOn,
-        badge: dueBadge(actionOn, ctx.today, 'chase_supplier'),
-        isPriority: r.isPriority,
-        rfqId: r.id,
-        inquiryId: i.id,
-        href: RFQ_HREF(r.id),
-        escalation: i.chaseCount >= THRESHOLDS.supplierEscalationChases ? 'float_elsewhere' : undefined,
-        collision: collisionOf(i.lastChasedBy, i.lastChasedOn, ctx),
-        number: r.number,
-      },
-      ctx.today,
-    )
-    const e = withWaiting(item, w, i.lastChasedOn ?? i.sentOn)
-    if (e) out.push(e)
   }
   return out
 }
@@ -1207,7 +1144,6 @@ export const RULES: Record<RuleKey, (ctx: TodayInputs) => Entry[]> = {
   chase_customer: ruleChaseCustomer,
   relay_answers: ruleRelayAnswers,
   not_floated: ruleNotFloated,
-  chase_supplier: ruleChaseSupplier,
   bid_due: ruleBidDue,
   decision_overdue: ruleDecisionOverdue,
   payment_overdue: rulePaymentOverdue,
@@ -1237,7 +1173,7 @@ export const RULES: Record<RuleKey, (ctx: TodayInputs) => Entry[]> = {
  * fold, oldest last, its date in words ("since 31 Jan 2025") and no colour. A Waiting item stays in Waiting: someone chased it.
  */
 /**
- * An engineer's list is their jobs and nothing else (redesign phase 7): the two job rules. No sales rule (a supplier chase, "Needs
+ * An engineer's list is their jobs and nothing else (redesign phase 7): the two job rules. No sales rule (a customer chase, "Needs
  * suppliers", a quotation) and no money rule reaches an engineer, even for a record they happen to own. needsYou.ts counts what this
  * view holds, so the engineer's badge says the same.
  */
@@ -1262,13 +1198,12 @@ export type NavSection = 'rfqs' | 'orders' | 'money'
  * The nav partition (consistency spec 2.3), by rule so it never depends on which ids an item happens to carry:
  *   money   the money tab (payment overdue, delivered not invoiced, close month, costs, FBR, TCS, recurring);
  *   orders  the order rules (goods late, place PO, plan commissioning, to source, the engineer's job rules);
- *   rfqs    the rest (chase customer, relay answers, not floated, chase supplier, quotation due, decision overdue).
+ *   rfqs    the rest (chase customer, relay answers, not floated, quotation due, decision overdue).
  */
 export const NAV_SECTION: Record<RuleKey, NavSection> = {
   chase_customer: 'rfqs',
   relay_answers: 'rfqs',
   not_floated: 'rfqs',
-  chase_supplier: 'rfqs',
   bid_due: 'rfqs',
   decision_overdue: 'rfqs',
   payment_overdue: 'money',

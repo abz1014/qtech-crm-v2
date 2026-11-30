@@ -65,7 +65,7 @@ describe('MessageActions (owner decision 2026-10-20)', () => {
     )
   })
 
-  it('Open in WhatsApp opens wa.me with the message, copies nothing, marks nothing, and remembers WhatsApp', async () => {
+  it('Open in WhatsApp opens wa.me with the message, copies nothing, hands the screen onOpen to record the follow-up, and remembers WhatsApp', async () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
     show({ onOpen })
@@ -248,11 +248,11 @@ describe('MessageActionsDemo', () => {
     expect(await axeViolations()).toEqual([])
   })
 
-  it('one state on its own; opening says the screen offers its own mark tap', async () => {
+  it('one state on its own; opening says the screen records the follow-up', async () => {
     const user = userEvent.setup()
     render(<MessageActionsDemo only="ready" />)
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Open in WhatsApp' }))
-    expect(screen.getByRole('status')).toHaveTextContent('The screen now offers its own "Record follow-up" button.')
+    expect(screen.getByRole('status')).toHaveTextContent('The screen records the follow-up now, with Undo.')
   })
 })

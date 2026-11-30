@@ -39,7 +39,7 @@ const row = (o: Partial<ReceivableRow> = {}): ReceivableRow => ({
   ...o,
 })
 
-function db(extra: (c: FakeCall) => FakeResult | undefined = () => undefined) {
+function db(extra: (c: FakeCall) => FakeResult | Promise<FakeResult> | undefined = () => undefined) {
   return installFakeDb((c: FakeCall) => {
     const x = extra(c)
     if (x) return x
@@ -125,7 +125,7 @@ describe('Payment-reminder panel (M09)', () => {
     expect(screen.queryByRole('button', { name: 'Copy and mark reminded' })).not.toBeInTheDocument()
   })
 
-  it('Open in WhatsApp marks nothing; the separate "Mark reminded" stamps, and Undo takes it back', async () => {
+  it('Open in WhatsApp marks it reminded in the same tap (owner decision 2026-11-30), and Undo takes it back', async () => {
     const user = userEvent.setup()
     const d = db()
     const clicked: string[] = []
@@ -134,18 +134,55 @@ describe('Payment-reminder panel (M09)', () => {
     })
     mount(<ReminderPanel row={row()} today={TODAY} />)
     await screen.findByTestId('reminder-text')
-    expect(screen.queryByRole('button', { name: 'Mark reminded' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Open in WhatsApp' }))
     expect(clicked[0]).toMatch(/^https:\/\/wa\.me\/923005550118\?text=.*INV-2256/)
     expect(copyToClipboard).not.toHaveBeenCalled()
-    expect(d.calls.filter(c => c.target === 'rpc:stamp_payment_reminder')).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Mark reminded' }))
     expect(await screen.findByText(/recorded today/)).toBeInTheDocument()
     expect(screen.queryByText(/Copied\./)).not.toBeInTheDocument()
+    // One record: no "Mark reminded" to tap a second time, and the open buttons are gone until an Undo.
+    expect(screen.queryByRole('button', { name: 'Mark reminded' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open in WhatsApp' })).not.toBeInTheDocument()
     expect(d.calls.filter(c => c.target === 'rpc:stamp_payment_reminder')).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copy and mark reminded' })).toBeInTheDocument())
     expect(d.calls.some(c => c.target === 'invoices' && c.verb === 'update')).toBe(true)
+    // Undone: opening again records again.
+    await user.click(screen.getByRole('button', { name: 'Open in WhatsApp' }))
+    expect(await screen.findByText(/recorded today/)).toBeInTheDocument()
+    expect(d.calls.filter(c => c.target === 'rpc:stamp_payment_reminder')).toHaveLength(2)
+    spy.mockRestore()
+  })
+
+  it('a double tap on Open in WhatsApp records one reminder, not two', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const gate = new Promise<void>(r => (release = r))
+    const d = db(c => (c.target === 'rpc:stamp_payment_reminder' ? gate.then(() => ({ data: 1 })) : undefined))
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(<ReminderPanel row={row()} today={TODAY} />)
+    await screen.findByTestId('reminder-text')
+    const open = screen.getByRole('button', { name: 'Open in WhatsApp' })
+    await user.click(open)
+    await user.click(open)
+    release()
+    expect(await screen.findByText(/recorded today/)).toBeInTheDocument()
+    expect(d.calls.filter(c => c.target === 'rpc:stamp_payment_reminder')).toHaveLength(1)
+    spy.mockRestore()
+  })
+
+  it('an open whose record fails says so and offers "Mark reminded" to try again', async () => {
+    const user = userEvent.setup()
+    let fail = true
+    const d = db(c => (c.target === 'rpc:stamp_payment_reminder' && fail ? { error: { message: 'boom', code: 'XX000' } } : undefined))
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(<ReminderPanel row={row()} today={TODAY} />)
+    await screen.findByTestId('reminder-text')
+    await user.click(screen.getByRole('button', { name: 'Open in WhatsApp' }))
+    expect(await screen.findByText('It was not marked')).toBeInTheDocument()
+    fail = false
+    await user.click(await screen.findByRole('button', { name: 'Mark reminded' }))
+    expect(await screen.findByText(/recorded today/)).toBeInTheDocument()
+    expect(d.calls.filter(c => c.target === 'rpc:stamp_payment_reminder')).toHaveLength(2)
     spy.mockRestore()
   })
 

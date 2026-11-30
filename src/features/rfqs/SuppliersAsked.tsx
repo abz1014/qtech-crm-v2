@@ -14,6 +14,7 @@ import { Tag } from '@/ui/Tag'
 import { Select } from '@/ui/form/Select'
 import { MessageActions } from '@/ui/MessageActions'
 import { useToast } from '@/ui/useToast'
+import { useRecordOnce } from '@/ui/useRecordOnce'
 import type { InquiryRow, RfqHeader, RfqItemRow } from '@/features/rfqs/api'
 import { DetailPanel } from '@/features/rfqs/DetailPanel'
 import { ChannelLink } from '@/ui/ChannelLink'
@@ -29,7 +30,6 @@ import { awaitingReply, canChaseInquiry, jumpToReplyRow, outstandingItems, reply
 import { ReplyChip, SupplierReplyDialog } from '@/features/rfqs/SupplierReplies'
 import { useReplyDialog } from '@/features/rfqs/useReplyDialog'
 import { SECTION_BOX } from '@/features/rfqs/supplierLook'
-import { SentConfirm } from '@/features/rfqs/SentConfirm'
 import {
   daysSince,
   generateSupplierChase,
@@ -214,7 +214,6 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
                           {label}
                         </Button>
                       )}
-                      {awaiting && !i.sentConfirmedAt ? <SentConfirm rfqId={rfq.id} inquiry={i} variant="later" /> : null}
                       {can && open?.id !== i.id ? <ChaseNow rfq={rfq} items={items} inquiry={i} variant={channel} /> : null}
                       {/* While a card shows, its "Message for" picker reaches the others; with no card, each row offers it. */}
                       {can && !open ? (
@@ -405,13 +404,16 @@ function useSupplierChase(rfq: RfqHeader, items: RfqItemRow[], inquiry: InquiryR
       setCopying(false)
     }
   }
-  /** After a WhatsApp / email link was opened: the separate "Mark chased" tap (opening never marks). */
-  const markOnly = async () => {
-    if (!chase || inFlight.current) return
+  /**
+   * A WhatsApp / email link was opened (owner decision 2026-11-30: opening records the follow-up), or "Record follow-up" after an
+   * open whose record failed. True when it stamped; `onUndone` runs when its Undo takes the stamp back.
+   */
+  const markOnly = async (onUndone?: () => void): Promise<boolean> => {
+    if (!chase || inFlight.current) return false
     inFlight.current = true
     setCopying(true)
     try {
-      await stampChase(false)
+      return await stampChase(false, onUndone)
     } finally {
       inFlight.current = false
       setCopying(false)
@@ -426,7 +428,7 @@ function useSupplierChase(rfq: RfqHeader, items: RfqItemRow[], inquiry: InquiryR
     }
     await stampChase(true)
   }
-  const stampChase = async (copied: boolean) => {
+  const stampChase = async (copied: boolean, onUndone?: () => void): Promise<boolean> => {
     const done = copied ? 'Follow-up text copied' : 'Marked as followed up'
     const before = { lastChasedOn: inquiry.lastChasedOn, lastChasedBy: inquiry.lastChasedBy ?? null, chaseCount: inquiry.chaseCount }
     try {
@@ -438,6 +440,7 @@ function useSupplierChase(rfq: RfqHeader, items: RfqItemRow[], inquiry: InquiryR
         undo: {
           onUndo: async () => {
             await restore.mutateAsync({ inquiryId: inquiry.id, before })
+            onUndone?.()
           },
           settledTitle: done,
           settledBody: `${rfqRef(rfq.number)} marked as followed up`,
@@ -445,8 +448,10 @@ function useSupplierChase(rfq: RfqHeader, items: RfqItemRow[], inquiry: InquiryR
           undoneBody: `${inquiry.supplierName} is not marked as followed up.`,
         },
       })
+      return true
     } catch (err) {
       toast({ title: copied ? 'Copied, but the follow-up was not recorded' : 'The follow-up was not recorded', body: mapPgError(err).message, tone: 'danger' })
+      return false
     }
   }
 
@@ -490,7 +495,10 @@ function ChaseCard({
   const [chosen, setChosen] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const [whole, setWhole] = useState(false)
+  // Opening WhatsApp / email records the follow-up (owner decision 2026-11-30), once until its Undo; "Record follow-up" shows only
+  // if that record failed, to try again.
   const [opened, setOpened] = useState(false)
+  const once = useRecordOnce()
   const wholeId = useId()
   const today = businessToday()
   // The header's "Chase" jump focuses [data-chase-copy]: that stays on the card's first action (the remembered channel's Open, or Copy).
@@ -502,6 +510,7 @@ function ChaseCard({
     el.querySelector('button:not([disabled])')?.setAttribute('data-chase-copy', '')
   })
   const { chase, both, doChase, markOnly, busy, text } = useSupplierChase(rfq, items, inquiry, channel, { off, replyBy: chosen })
+  const record = () => once.run(inquiry.id, () => markOnly(() => once.forget(inquiry.id)))
   const outstandingAll = outstandingItems(inquiry, items)
   const defaultBy = supplierReplyBy(rfq.dueOn, today) ?? today
   const returnsOn = supplierReturnsOn(today, rfq.dueOn)
@@ -583,7 +592,10 @@ function ChaseCard({
                 email={{ subject: both.email.subject, body: both.email.body }}
                 variant={main && !opened ? 'primary' : 'secondary'}
                 copy={{ label: 'Copy and record follow-up', onCopy: doChase, busy, busyLabel: 'Recording follow-up' }}
-                onOpen={() => setOpened(true)}
+                onOpen={() => {
+                  setOpened(true)
+                  void record()
+                }}
                 channel={channel}
                 onChannelChange={onChannel}
               />
@@ -592,17 +604,8 @@ function ChaseCard({
                 Copy and record follow-up
               </Button>
             )}
-            {opened && chase ? (
-              <Button
-                variant="primary"
-                icon={Check}
-                busy={busy}
-                busyLabel="Recording follow-up"
-                onClick={() => {
-                  setOpened(false)
-                  void markOnly()
-                }}
-              >
+            {opened && chase && !once.has(inquiry.id) ? (
+              <Button variant="primary" icon={Check} busy={busy} busyLabel="Recording follow-up" onClick={() => void record()}>
                 Record follow-up
               </Button>
             ) : null}

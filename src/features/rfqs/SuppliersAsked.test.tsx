@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext } from '@/app/session'
 import type { InquiryRow, RfqHeader, RfqItemRow } from '@/features/rfqs/api'
 import { SuppliersAsked } from '@/features/rfqs/SuppliersAsked'
@@ -151,6 +151,34 @@ describe('SuppliersAsked chase', () => {
     release()
     await waitFor(() => expect(screen.getAllByText('Follow-up text copied').length).toBeGreaterThan(0))
     expect(stamps).toHaveLength(1)
+  })
+
+  it('Open in WhatsApp records the follow-up in the same tap, once; Undo frees the next open to record again (owner decision 2026-11-30)', async () => {
+    const stamps: FakeCall[] = []
+    const user = userEvent.setup()
+    localStorage.removeItem('qtech.channel.u1')
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderWith(
+      [{ id: 'it-1', number: 1, description: 'Hach HQ1110 meter', brandId: 'b-hach', brandName: 'Hach', familyId: null, qty: 1, unit: 'pcs' }],
+      { ...inquiry, chaseCount: 0, lastChasedOn: null, contactName: 'Ali Khan', contactPhone: '0300 1234567' },
+      call => {
+        if (call.target === 'rpc:stamp_supplier_chase') stamps.push(call)
+      },
+    )
+    await user.click(screen.getByRole('button', { name: 'Show message, Silent Traders' }))
+    const card = screen.getByRole('group', { name: 'Follow up with Silent Traders' })
+    const open = within(card).getByRole('button', { name: 'Open in WhatsApp' })
+    await user.click(open)
+    await user.click(open)
+    await waitFor(() => expect(screen.getAllByText('Marked as followed up').length).toBeGreaterThan(0))
+    expect(stamps).toHaveLength(1)
+    // Recorded: no Record follow-up button offering to record it twice.
+    expect(within(card).queryByRole('button', { name: 'Record follow-up' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Undo/ }))
+    await waitFor(() => expect(screen.getAllByText('Undone.').length).toBeGreaterThan(0))
+    await user.click(open)
+    await waitFor(() => expect(stamps).toHaveLength(2))
+    spy.mockRestore()
   })
 
   it('shows a short preview; the whole message, with its items and reply-by date, opens on request; Email is one link away', async () => {

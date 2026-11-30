@@ -9,7 +9,7 @@ related: snooze, whatsapp-or-email
 1. Select [Home]. Read [Late] first, then [Today].
 2. On a row, select [Follow up]. The message is already written under [Prepared message].
 3. The channel used last is chosen. To switch, select [Email instead] or [WhatsApp instead].
-4. Select [Open in WhatsApp] or [Open in email], press Send there, then select [Record follow-up].
+4. Select [Open in WhatsApp] or [Open in email] and press Send there. Opening it records the follow-up.
 5. The row moves to [Followed up, waiting] and comes back on its date if there is no answer.
 
 Tip: [Copy and record follow-up] copies the message and records the follow-up in one step. [This week] holds what is not due yet.
