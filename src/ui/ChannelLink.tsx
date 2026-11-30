@@ -16,11 +16,12 @@ import { useToast } from '@/ui/useToast'
  *
  *   <ChannelLink value={channel} onChange={setChannel} />
  *   <ChannelLink value={channel} onChange={setChannel}
- *     open={{ to: { name, phone, email }, text: draft.body, email: { subject, body }, onOpen: () => setOpened(true) }} />
+ *     open={{ to: { name, phone, email }, text: draft.body, email: { subject, body }, onOpen: () => void once.run(key, record) }} />
  *
  * `open` adds the owner's "Open in WhatsApp" / "Open in email" button (DECISIONS 2026-10-20, item 1) for the channel now
  * chosen, built on src/lib/messageLinks like MessageActions: it fills the message into WhatsApp or the mail app and the
- * person presses Send there. It sends and stores nothing and never marks anything chased: `onOpen` lets the screen offer that.
+ * person presses Send there. It sends and stores nothing itself: `onOpen` is where the screen records the follow-up, with Undo
+ * and once (useRecordOnce; owner decision 2026-11-30, which reverses the 2026-10-20 "opening marks nothing").
  * A message too long for a link is copied first, and a toast says to paste it. With no usable number or address for the
  * chosen channel the button is not drawn (MessageActions explains why where the full row is shown).
  */

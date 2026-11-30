@@ -34,19 +34,6 @@ describe('useTodayData', () => {
 })
 
 describe('performChase undo', () => {
-  it('a supplier chase undo restores the stamp as it was at the tap, not the possibly stale Today facts', async () => {
-    fake = installFakeDb((c: FakeCall) => {
-      if (c.target === 'supplier_inquiries' && c.verb === 'select') return { data: { id: 'i1', last_chased_on: '2026-10-19', last_chased_by: 'ali', chase_count: 1 } }
-      if (c.target === 'rpc:stamp_supplier_chase') return { data: 2 }
-      return { data: null }
-    })
-    // The Today facts were read before Ali chased this morning.
-    const r = await performChase({ kind: 'supplier', inquiryId: 'i1', before: { lastChasedOn: null, lastChasedBy: null, chaseCount: 0 } })
-    await r.undo()
-    const update = fake.calls.find(c => c.target === 'supplier_inquiries' && c.verb === 'update')
-    expect(opArgs(update as FakeCall, 'update')?.[0]).toEqual({ last_chased_on: '2026-10-19', last_chased_by: 'ali', chase_count: 1 })
-  })
-
   it('a goods chase undo restores the stamp as it was at the tap, not the possibly stale Today facts', async () => {
     fake = installFakeDb((c: FakeCall) => {
       if (c.target === 'supplier_orders' && c.verb === 'select') return { data: { id: 'l1', last_chased_on: '2026-10-19', last_chased_by: 'ali', chase_count: 1 } }

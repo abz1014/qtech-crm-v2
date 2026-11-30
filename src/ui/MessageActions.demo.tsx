@@ -52,7 +52,7 @@ function Case({ id }: { id: MessageActionsDemoId }) {
         {...demo.props}
         channel={channel}
         onChannelChange={setChannel}
-        onOpen={c => setNote(`Opened ${c === 'email' ? 'email' : 'WhatsApp'}. The screen now offers its own "Record follow-up" button.`)}
+        onOpen={c => setNote(`Opened ${c === 'email' ? 'email' : 'WhatsApp'}. The screen records the follow-up now, with Undo.`)}
         onFixContact={demo.fix ? () => setNote('The screen opens the contact to add a mobile number.') : undefined}
       />
       {note ? (

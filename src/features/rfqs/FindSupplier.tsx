@@ -12,6 +12,8 @@ const CreateCompanyInline = lazyWithReload(() => import('@/features/companies/Cr
  * file the last row offers "Add “X” as a new supplier" and opens the same short form the customer picker uses (name, city, contact).
  * No role is stored on a company: it is a supplier from its first inquiry (v_company_roles), so a company added here is a supplier as
  * soon as it is recorded as asked, exactly as one added on Companies and then asked.
+ * `suggested` suppliers (Mark won passes the ones asked on this RFQ) are listed first, before anything is typed, so the usual pick
+ * is one click. Typing filters them like any other row, and the search results follow without repeating them.
  */
 export interface FoundSupplier {
   id: string
@@ -19,14 +21,33 @@ export interface FoundSupplier {
   city: string | null
 }
 
-export function FindSupplier({ excludeIds, onPick, autoFocus }: { excludeIds?: ReadonlySet<string>; onPick: (s: FoundSupplier) => void; autoFocus?: boolean }) {
+export function FindSupplier({
+  excludeIds,
+  onPick,
+  autoFocus,
+  suggested = [],
+  suggestedMeta,
+}: {
+  excludeIds?: ReadonlySet<string>
+  onPick: (s: FoundSupplier) => void
+  autoFocus?: boolean
+  /** Listed first, before anything is typed. */
+  suggested?: readonly FoundSupplier[]
+  /** The muted note beside each suggested supplier. */
+  suggestedMeta?: string
+}) {
   const id = useId()
   const [text, setText] = useState('')
   const [creating, setCreating] = useState<string | null>(null)
   const matches = useCompanyMatches(text)
-  const options = (matches.data ?? [])
-    .filter(m => !excludeIds?.has(m.id))
-    .map(m => ({ value: m.id, label: m.name, meta: [m.city, m.country].filter(Boolean).join(', ') || undefined }))
+  const first = suggested.filter(s => !excludeIds?.has(s.id))
+  const firstIds = new Set(first.map(s => s.id))
+  const options = [
+    ...first.map(s => ({ value: s.id, label: s.name, meta: [suggestedMeta, s.city].filter(Boolean).join(', ') || undefined })),
+    ...(matches.data ?? [])
+      .filter(m => !excludeIds?.has(m.id) && !firstIds.has(m.id))
+      .map(m => ({ value: m.id, label: m.name, meta: [m.city, m.country].filter(Boolean).join(', ') || undefined })),
+  ]
   return (
     <div className="grid max-w-md gap-2" data-slot="find-supplier">
       <label htmlFor={id} className="type-row">
@@ -38,9 +59,11 @@ export function FindSupplier({ excludeIds, onPick, autoFocus }: { excludeIds?: R
         options={options}
         value=""
         onChange={v => {
+          const known = first.find(s => s.id === v)
           const hit = (matches.data ?? []).find(m => m.id === v)
-          if (hit) {
-            onPick({ id: hit.id, name: hit.name, city: hit.city ?? hit.country ?? null })
+          const found = known ?? (hit ? { id: hit.id, name: hit.name, city: hit.city ?? hit.country ?? null } : null)
+          if (found) {
+            onPick(found)
             setText('')
             setCreating(null)
           }

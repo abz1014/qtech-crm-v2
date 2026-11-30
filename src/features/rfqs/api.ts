@@ -1164,24 +1164,6 @@ export async function markInquiriesSent(ids: readonly string[], on: string): Pro
   return rows.map(r => r.id)
 }
 
-/**
- * "Confirm the message was sent", then "Yes, sent" (0097): stamp sent_confirmed_at on inquiries that were asked and not yet confirmed. Only this call writes
- * the column, so "Sent" on a screen always means a person said so. Returns the ids that changed, for the Undo.
- */
-export async function confirmInquiriesSent(ids: readonly string[]): Promise<string[]> {
-  if (ids.length === 0) return []
-  const db = requireSupabase()
-  const rows = unwrap(await db.from('supplier_inquiries').update({ sent_confirmed_at: new Date().toISOString() }).in('id', [...ids]).not('sent_on', 'is', null).is('sent_confirmed_at', null).select('id'))
-  return rows.map(r => r.id)
-}
-
-/** The Undo of confirmInquiriesSent: back to "Asked". */
-export async function unconfirmInquiriesSent(ids: readonly string[]): Promise<void> {
-  if (ids.length === 0) return
-  const db = requireSupabase()
-  unwrap(await db.from('supplier_inquiries').update({ sent_confirmed_at: null }).in('id', [...ids]).select('id'))
-}
-
 /** The Undo of markInquiriesSent: back to shortlisted, only while still stamped that day and not chased since. */
 export async function unmarkInquiriesSent(ids: readonly string[], stampedOn: string): Promise<void> {
   if (ids.length === 0) return

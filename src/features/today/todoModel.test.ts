@@ -96,7 +96,7 @@ describe('the row buttons', () => {
   })
 
   it('only the rules that prepare a message open it beside the list', () => {
-    expect(['chase_customer', 'chase_supplier', 'goods_late', 'payment_overdue'].every(r => opensMessage(r as never))).toBe(true)
+    expect(['chase_customer', 'goods_late', 'payment_overdue'].every(r => opensMessage(r as never))).toBe(true)
     expect(opensMessage('not_floated')).toBe(false)
   })
 

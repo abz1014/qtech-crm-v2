@@ -27,19 +27,16 @@ import { Icon } from '@/ui/Icon'
 import { ChannelLink } from '@/ui/ChannelLink'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/useToast'
+import { useRecordOnce } from '@/ui/useRecordOnce'
 import { ChaseNote, FormattedMessage, RecipientRow, SubjectRow } from '@/features/rfqs/ChaseParts'
-import { FloatElsewhere } from '@/features/rfqs/FloatElsewhere'
-import { useChooseSuppliers } from '@/features/rfqs/escalationLogic'
 import { useRfqHeader, useRfqInquiries, useRfqItems, useSetRfqClosed } from '@/features/rfqs/hooks'
-import { COMPANY_NAME, customerReturnsOn, supplierReturnsOn } from '@/features/rfqs/lib'
-import { SUPPLIER_WAIT_DAYS } from '@/features/rfqs/lib/chaseWait'
-import { supplierChaseBaseDays } from '@/features/today/rules'
+import { COMPANY_NAME, customerReturnsOn } from '@/features/rfqs/lib'
 import { addBusinessDays } from '@/features/rfqs/lib/dateText'
 import { isBidClose } from '@/features/rfqs/lib/customerChase'
 import { closeReasonLabel, type CloseReason } from '@/features/rfqs/lib/closeDefaults'
 import { chasedByText } from '@/features/rfqs/lib/collision'
 import type { TodayData } from '@/features/today/api'
-import { buildCustomerDraft, buildGoodsDraft, buildPaymentDraft, buildSupplierDraft, type Draft } from '@/features/today/chaseDraft'
+import { buildCustomerDraft, buildGoodsDraft, buildPaymentDraft, type Draft } from '@/features/today/chaseDraft'
 import { chaseMemo, clockText, excerptOf, forgetChase, rememberChase } from '@/features/today/chaseMemory'
 import { performChase, useLegDraft, usePaymentDraft, useRefreshAfterChase, type ChaseSpec } from '@/features/today/hooks'
 import { RecurringReminder } from '@/features/today/RecurringReminder'
@@ -89,7 +86,7 @@ interface Fact {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const NUMBER_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-const isChase = (i: TodayItem) => i.rule === 'chase_customer' || i.rule === 'chase_supplier' || i.rule === 'goods_late' || i.rule === 'payment_overdue'
+const isChase = (i: TodayItem) => i.rule === 'chase_customer' || i.rule === 'goods_late' || i.rule === 'payment_overdue'
 
 export function ContextPane({ item, data, today, copied, onCopied, onReleased, compact = false, nextItem, onSelect }: PaneProps) {
   const session = useSession()
@@ -100,8 +97,10 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
   // the person's last WhatsApp / Email choice, remembered on this device
   const [channel, setChannel] = useChannelPreference()
   const [busy, setBusy] = useState(false)
-  // A WhatsApp / email link was opened for this item: offer the separate "Mark chased" tap (opening never marks).
+  // A WhatsApp / email link was opened for this item. Opening records the follow-up (owner decision 2026-11-30), once per item
+  // until an Undo (useRecordOnce); the Mark button shows only if that record failed, to try again.
   const [openedKey, setOpenedKey] = useState<string | null>(null)
+  const once = useRecordOnce()
   const opened = openedKey === item.key
   const [sentKey, setSentKey] = useState<string | null>(null)
   const [full, setFull] = useState(false)
@@ -109,33 +108,28 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
   const isRfq = Boolean(item.rfqId)
   const header = useRfqHeader(isRfq ? item.rfqId : undefined)
   const customerRule = item.rule === 'chase_customer'
-  const supplierRule = item.rule === 'chase_supplier'
-  const items = useRfqItems(supplierRule || customerRule ? item.rfqId : undefined)
-  const inquiries = useRfqInquiries(supplierRule || customerRule ? item.rfqId : undefined)
+  const items = useRfqItems(customerRule ? item.rfqId : undefined)
+  const inquiries = useRfqInquiries(customerRule ? item.rfqId : undefined)
   const leg = useLegDraft(item.rule === 'goods_late' ? item.legId : undefined)
   const isMoney = user?.role === 'admin' || user?.role === 'sales'
   const payment = usePaymentDraft(item.rule === 'payment_overdue' ? item.orderId : undefined, Boolean(isMoney))
-  const choose = useChooseSuppliers(header.data ?? undefined, inquiries.data ?? [])
 
   const rfq = data.rfqs.find(r => r.id === item.rfqId)
   const questions = useMemo(() => data.clarifications.filter(c => c.rfqId === item.rfqId), [data.clarifications, item.rfqId])
-  const inquiryFact = data.inquiries.find(i => i.id === item.inquiryId)
   const legFact = data.legs.find(l => l.id === item.legId)
   const receivable = data.receivables.find(r => r.orderId === item.orderId)
   const signature = { name: user?.name ?? COMPANY_NAME, company: COMPANY_NAME, jobTitle: data.jobTitle, phone: data.phone }
 
   const draftReady = customerRule
     ? Boolean(rfq) && !header.isPending
-    : supplierRule
-      ? Boolean(rfq) && Boolean(items.data) && Boolean(inquiries.data)
-      : item.rule === 'goods_late'
-        ? Boolean(legFact) && Boolean(leg.data)
-        : item.rule === 'payment_overdue'
-          ? Boolean(receivable) && Boolean(payment.data)
-          : false
+    : item.rule === 'goods_late'
+      ? Boolean(legFact) && Boolean(leg.data)
+      : item.rule === 'payment_overdue'
+        ? Boolean(receivable) && Boolean(payment.data)
+        : false
 
   // A read the message needs failed: say so with Try again, never "nothing to write" or bars for ever.
-  const needed = [customerRule ? header : null, supplierRule ? items : null, supplierRule ? inquiries : null, item.rule === 'goods_late' ? leg : null, item.rule === 'payment_overdue' ? payment : null].filter(
+  const needed = [customerRule ? header : null, item.rule === 'goods_late' ? leg : null, item.rule === 'payment_overdue' ? payment : null].filter(
     (q): q is NonNullable<typeof q> => q !== null,
   )
   const loadFailed = needed.some(q => q.isError)
@@ -143,16 +137,12 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
   const draft: Draft | null = useMemo(() => {
     if (!draftReady) return null
     if (customerRule && rfq) return buildCustomerDraft({ rfq, contact: header.data?.contact ?? null, questions, items: items.data, today, signature })
-    if (supplierRule && rfq && items.data && inquiries.data) {
-      const inquiry = inquiries.data.find(i => i.id === item.inquiryId)
-      return inquiry ? buildSupplierDraft({ rfq, inquiry, items: items.data, today, signature }) : null
-    }
     if (item.rule === 'goods_late' && legFact && leg.data) return buildGoodsDraft({ leg: legFact, data: leg.data, today, signature })
     if (item.rule === 'payment_overdue' && receivable && payment.data) return buildPaymentDraft({ receivable, data: payment.data, today, signature })
     return null
     // signature is rebuilt from user and data each render; its parts are the dependencies
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftReady, item.rule, item.inquiryId, rfq, header.data, questions, items.data, inquiries.data, legFact, leg.data, receivable, payment.data, today, user?.name, data.jobTitle, data.phone])
+  }, [draftReady, item.rule, rfq, header.data, questions, items.data, legFact, leg.data, receivable, payment.data, today, user?.name, data.jobTitle, data.phone])
 
   const wasCopied = copied.has(item.key)
   const verb = item.rule === 'payment_overdue' ? 'reminded' : 'followed up'
@@ -167,7 +157,6 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
 
   const spec = (): ChaseSpec | null => {
     if (customerRule) return questions.length ? { kind: 'customer', ids: questions.map(q => q.id) } : null
-    if (supplierRule && inquiryFact) return { kind: 'supplier', inquiryId: inquiryFact.id, before: { lastChasedOn: inquiryFact.lastChasedOn, lastChasedBy: inquiryFact.lastChasedBy ?? null, chaseCount: inquiryFact.chaseCount } }
     if (item.rule === 'goods_late' && legFact) return { kind: 'goods', legId: legFact.id, before: { lastChasedOn: legFact.lastChasedOn, lastChasedBy: legFact.lastChasedBy ?? null, chaseCount: legFact.chaseCount } }
     if (item.rule === 'payment_overdue' && payment.data && payment.data.invoices.length > 0) {
       return { kind: 'payment', invoiceIds: payment.data.invoices.map(i => i.id), before: payment.data.invoices }
@@ -175,13 +164,13 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
     return null
   }
 
-  /** Stamps the chase with Undo. `copied`: the message was just copied (the copy button), else a link was opened. */
-  const mark = async (copied: boolean) => {
+  /** Stamps the chase with Undo; true when it stamped. `copied`: the message was just copied (the copy button), else a link was opened. */
+  const mark = async (copied: boolean): Promise<boolean> => {
     const lead = copied ? 'Copied. ' : ''
     const s = spec()
     if (!s) {
       toast({ title: copied ? 'Copied' : 'Nothing to mark', body: item.rule === 'payment_overdue' ? 'This order has no invoice to mark as reminded yet.' : copied ? 'Nothing to mark.' : 'There is nothing on this item to mark.', tone: 'neutral' })
-      return
+      return false
     }
     try {
       const r = await performChase(s)
@@ -199,6 +188,7 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           onUndo: async () => {
             try {
               await r.undo()
+              once.forget(item.key)
             } finally {
               forgetChase(item.key)
               onReleased(item.key)
@@ -214,8 +204,10 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           undoneBody: `${item.ref} is not ${marked}.`,
         },
       })
+      return true
     } catch (err) {
       toast({ title: copied ? 'Copied, but it was not marked' : 'It was not marked', body: mapPgError(err).message, tone: 'danger' })
+      return false
     }
   }
 
@@ -235,18 +227,30 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
     }
   }
 
-  const markOnly = async () => {
-    if (!draft || busy) return
-    setBusy(true)
-    try {
-      await mark(false)
-    } finally {
-      setBusy(false)
-    }
+  /** A link was opened, or the Mark button (after an open whose record failed): records the follow-up once, with Undo. */
+  const markOnly = () =>
+    once.run(item.key, async () => {
+      if (!draft || busy) return false
+      setBusy(true)
+      try {
+        return await mark(false)
+      } finally {
+        setBusy(false)
+      }
+    })
+
+  const opening = () => {
+    setOpenedKey(item.key)
+    void markOnly()
   }
 
-  const nudge = nudgeInfo(item, rfq?.dueOn ?? null, today, inquiryFact)
-  const facts = factsFor(item, { rfq, questions, inquiryFact, legFact, receivable, today, pricedOf: priced(items.data, inquiries.data, item.inquiryId), justChased, nudge })
+  const chaseAgain = () => {
+    once.forget(item.key)
+    setAgain(true)
+  }
+
+  const nudge = nudgeInfo(item, rfq?.dueOn ?? null, today)
+  const facts = factsFor(item, { rfq, questions, legFact, receivable, today, justChased, nudge })
   const askedTimes = customerRule ? Math.max(0, ...questions.map(q => q.askCount)) : 0
   const floated = inquiries.data ? inquiries.data.filter(i => i.sentOn).length : 0
   const firstFloat = inquiries.data ? inquiries.data.map(i => i.sentOn).filter((d): d is string => Boolean(d)).sort()[0] : undefined
@@ -332,20 +336,6 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
 
       {item.escalation === 'close_no_reply' && !justChased ? <CloseNoReply item={item} today={today} /> : null}
       {item.rule === 'decision_overdue' && item.escalation !== 'close_no_reply' && !justChased ? <CloseLost item={item} today={today} /> : null}
-      {item.escalation === 'float_elsewhere' && !justChased && supplierRule && items.data && inquiries.data && header.data ? (
-        <FloatElsewhere
-          supplierName={item.party}
-          items={items.data.filter(it => !inquiries.data?.find(i => i.id === item.inquiryId)?.lines.some(l => l.itemId === it.id))}
-          rfqId={item.rfqId as string}
-          customerId={header.data.company.id}
-          askedIds={new Set(inquiries.data.map(i => i.supplierId))}
-          today={today}
-          busy={choose.busy}
-          onChoose={input => void choose.choose(input)}
-          onChaseAgain={() => setAgain(true)}
-        />
-      ) : null}
-
       {justChased && item.waiting ? (
         <ChasedCard
           item={item}
@@ -356,7 +346,7 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
           askedNow={askedTimes}
           lastAskedAt={questions.map(q => q.lastAskedAt).sort().at(-1)}
           onOpen={() => navigate(item.href)}
-          onAgain={() => setAgain(true)}
+          onAgain={chaseAgain}
         />
       ) : draft && !loadFailed ? (
         <div className="grid overflow-hidden rounded-panel border bg-surface">
@@ -382,11 +372,11 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
                 email={{ subject: draft.email.subject, body: draft.email.body }}
                 variant={opened ? 'secondary' : 'primary'}
                 copy={{ label: copyLabel, onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-                onOpen={() => setOpenedKey(item.key)}
+                onOpen={opening}
                 channel={channel}
                 onChannelChange={setChannel}
               />
-              {opened ? (
+              {opened && !once.has(item.key) ? (
                 <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()}>
                   {markLabel}
                 </Button>
@@ -409,7 +399,7 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
               {full ? 'Show less' : 'Show full message'}
             </button>
           ) : null}
-          {!wasCopied && !compact ? <ChaseNote className="border-t">{copyingNote(item, draft, nudge.returnsOn, inquiryFact?.chaseCount ?? 0)}</ChaseNote> : null}
+          {!wasCopied && !compact ? <ChaseNote className="border-t">{copyingNote(item, draft, nudge.returnsOn)}</ChaseNote> : null}
           {wasCopied ? (
             compact ? (
               <div className="flex items-center gap-2 border-t bg-sunken px-4 py-3">
@@ -438,12 +428,12 @@ export function ContextPane({ item, data, today, copied, onCopied, onReleased, c
                 size="touch"
                 fill
                 copy={{ label: copyLabel, onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-                onOpen={() => setOpenedKey(item.key)}
+                onOpen={opening}
                 channel={channel}
                 onChannelChange={setChannel}
               />
               <div className="flex items-center gap-2">
-                {opened ? (
+                {opened && !once.has(item.key) ? (
                   <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()} className={cn('flex-1', touch)}>
                     {markLabel}
                   </Button>
@@ -564,8 +554,6 @@ function replyWho(item: TodayItem): string {
   switch (item.rule) {
     case 'chase_customer':
       return 'the customer replies'
-    case 'chase_supplier':
-      return 'the supplier replies'
     case 'goods_late':
       return 'the goods are delivered'
     default:
@@ -577,8 +565,6 @@ function preparedFrom(item: TodayItem, nQuestions: number): string {
   switch (item.rule) {
     case 'chase_customer':
       return `Written from the ${NUMBER_WORD[nQuestions] ?? nQuestions} open ${nQuestions === 1 ? 'question' : 'questions'}.`
-    case 'chase_supplier':
-      return 'Written from the items still without a price.'
     case 'goods_late':
       return 'Written from the goods still to arrive.'
     default:
@@ -587,13 +573,11 @@ function preparedFrom(item: TodayItem, nQuestions: number): string {
 }
 
 /** The line under the message, with where the item goes and when it returns (g2-chase-texts wording). */
-function copyingNote(item: TodayItem, draft: Draft, returnsOn: string, chaseCount: number): string {
+function copyingNote(item: TodayItem, draft: Draft, returnsOn: string): string {
   const when = formatDay(returnsOn)
   switch (item.rule) {
     case 'chase_customer':
       return `Copying records a follow-up today (asked ×${draft.countAfter}). ${item.ref} moves to Waiting and returns on ${when}.${draft.firm ? ' Firmer wording, because it is more than 30 days.' : ''}`
-    case 'chase_supplier':
-      return `Copying records follow-up ${chaseCount + 1} for this supplier. ${item.ref} moves to Waiting and returns if still silent after ${when}.${draft.firm ? ' Firmer wording, because it is more than 30 days.' : ''}`
     case 'goods_late':
       return `Copying records follow-up ${draft.countAfter} for this supplier. ${item.ref} moves to Waiting and returns if still silent after ${when}.${draft.firm ? ' Firmer wording, because it is more than 30 days late.' : ''}`
     default:
@@ -601,18 +585,12 @@ function copyingNote(item: TodayItem, draft: Draft, returnsOn: string, chaseCoun
   }
 }
 
-// Exported for its unit test (nudgeInfo.test.ts); it is a pure helper beside the pane that uses it.
-// eslint-disable-next-line react-refresh/only-export-components
-export function nudgeInfo(item: TodayItem, dueOn: string | null, today: string, inquiry?: Pick<TodayData['inquiries'][number], 'replied' | 'medianReplyDays'>): { returnsOn: string; why: string } {
+/** When a chased item returns to the list, and why that long (the same wait its rule uses). */
+function nudgeInfo(item: TodayItem, dueOn: string | null, today: string): { returnsOn: string; why: string } {
   const close = isBidClose(dueOn, today)
   switch (item.rule) {
     case 'chase_customer':
       return { returnsOn: customerReturnsOn(today, dueOn), why: close ? 'short wait: quotation due soon' : '3 working days' }
-    case 'chase_supplier': {
-      // The same wait the rule uses: a slow supplier's own median plus one, not always 2.
-      const base = inquiry ? supplierChaseBaseDays(inquiry) : SUPPLIER_WAIT_DAYS
-      return { returnsOn: supplierReturnsOn(today, dueOn, base), why: close ? 'short wait: quotation due soon' : `${base} working days` }
-    }
     case 'goods_late':
       return { returnsOn: addBusinessDays(today, 3), why: '3 working days' }
     default:
@@ -621,7 +599,6 @@ export function nudgeInfo(item: TodayItem, dueOn: string | null, today: string, 
 }
 
 function noDraftText(item: TodayItem): string {
-  if (item.rule === 'chase_supplier') return 'Every item has a price or a reason for no price from this supplier. Nothing to ask.'
   if (item.rule === 'goods_late') return 'There is no expected date on this order, so there is no follow-up to send. Open the order.'
   return 'There is nothing to write for this item yet. Open the record.'
 }
@@ -684,23 +661,14 @@ function Event({ on, text, warn }: { on: string; text: string; warn?: boolean })
   )
 }
 
-function priced(items: ReadonlyArray<{ id: string }> | undefined, inquiries: ReadonlyArray<{ id: string; lines: ReadonlyArray<{ itemId: string }> }> | undefined, inquiryId?: string) {
-  if (!items || !inquiries) return null
-  const inq = inquiries.find(i => i.id === inquiryId)
-  if (!inq) return null
-  return { priced: items.filter(it => inq.lines.some(l => l.itemId === it.id)).length, total: items.length }
-}
-
 function factsFor(
   item: TodayItem,
   c: {
     rfq: TodayData['rfqs'][number] | undefined
     questions: TodayData['clarifications']
-    inquiryFact: TodayData['inquiries'][number] | undefined
     legFact: TodayData['legs'][number] | undefined
     receivable: TodayData['receivables'][number] | undefined
     today: string
-    pricedOf: { priced: number; total: number } | null
     justChased: boolean
     nudge: { returnsOn: string; why: string }
   },
@@ -733,17 +701,6 @@ function factsFor(
         bid,
         { label: 'Asked so far', short: 'Waiting', icon: Hourglass, value: `×${asks}`, sub: asks >= 3 ? 'no answer yet' : undefined },
       )
-      break
-    }
-    case 'chase_supplier': {
-      const i = c.inquiryFact
-      const pricedFact: Fact | null = c.pricedOf ? { label: 'Priced', icon: Check, value: `${c.pricedOf.priced} of ${c.pricedOf.total}`, sub: 'items' } : null
-      const sent: Fact | null = i?.sentOn ? { label: 'Asked suppliers', icon: Clock, value: formatDay(i.sentOn) } : null
-      if (c.justChased && item.waiting) {
-        out.push(pricedFact, sent, chased('supplier', i?.chaseCount ?? 1, item.waiting.chasedOn), nextNudge(item.waiting.nextNudgeOn))
-        break
-      }
-      out.push(pricedFact, sent, i ? { label: 'Followed up', icon: Hourglass, value: i.chaseCount > 0 ? `×${i.chaseCount}` : 'not yet', sub: i.lastChasedOn ? `last ${formatDay(i.lastChasedOn)}` : undefined } : null, bid)
       break
     }
     case 'goods_late': {
@@ -840,9 +797,7 @@ function ChasedCard({
   const next =
     item.rule === 'chase_customer' && askedNow === 2
       ? 'A third ask suggests closing as no reply.'
-      : item.rule === 'chase_supplier'
-        ? 'Followed up twice with no reply: ask another supplier.'
-        : null
+      : null
   const excerpt = memo ? excerptOf(memo.text) : null
   return (
     <section aria-label={title} className="grid overflow-hidden rounded-panel border bg-surface">

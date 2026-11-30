@@ -14,7 +14,6 @@ import {
   previousMonthStart,
   ruleBidDue,
   ruleChaseCustomer,
-  ruleChaseSupplier,
   ruleCloseMonth,
   ruleDecisionOverdue,
   ruleDeliveredNotInvoiced,
@@ -144,7 +143,7 @@ describe('helpers', () => {
   it('dueBadge words the distance, and is red only for late money or a slipped promise to a customer (redesign phase 0)', () => {
     expect(dueBadge('2026-11-15', TODAY, 'bid_due')).toEqual({ text: '12 days overdue', tone: 'danger' })
     expect(dueBadge('2026-11-15', TODAY, 'payment_overdue')).toEqual({ text: '12 days overdue', tone: 'danger' })
-    expect(dueBadge('2026-11-15', TODAY, 'chase_supplier')).toEqual({ text: '12 days overdue', tone: 'warning' })
+    expect(dueBadge('2026-11-15', TODAY, 'not_floated')).toEqual({ text: '12 days overdue', tone: 'warning' })
     expect(dueBadge(TODAY, TODAY, 'bid_due')).toEqual({ text: 'Due today', tone: 'warning' })
     expect(dueBadge('2026-11-28', TODAY, 'bid_due')).toEqual({ text: 'Due tomorrow', tone: 'warning' })
     expect(dueBadge('2026-12-01', TODAY, 'bid_due')).toEqual({ text: 'Due in 4 days', tone: 'neutral' })
@@ -232,8 +231,7 @@ describe('collision line (O-3)', () => {
     const none = ruleChaseCustomer(ctx({ rfqs: [rfq()], clarifications: [clar({ lastAskedOn: '2026-11-26' })] }))[0]
     expect(none.collision).toBeUndefined()
   })
-  it('a supplier chase and a goods chase carry it too', () => {
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-10', lastChasedOn: '2026-11-26', chaseCount: 1, lastChasedBy: OTHER })] }))[0].collision).toEqual({ by: OTHER, at: '2026-11-26' })
+  it('a goods chase carries it too', () => {
     expect(ruleGoodsLate(ctx({ legs: [leg({ lastChasedOn: '2026-11-26', chaseCount: 1, lastChasedBy: OTHER })] }))[0].collision).toEqual({ by: OTHER, at: '2026-11-26' })
   })
 })
@@ -264,58 +262,6 @@ describe('rule: not floated', () => {
     expect(e.actionDueOn).toBe('2026-11-17') // due the day it arrived
     expect(e.badge).toEqual({ text: '10 days overdue', tone: 'warning' }) // our own pace: amber, never red
     expect(e.group).toBe('now')
-  })
-})
-
-describe('rule: chase supplier', () => {
-  it('is due 2 working days after the send when the supplier has no reply history', () => {
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-25' })] }))[0]?.waiting).toBeUndefined() // Wed + 2 = Fri
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-26' })] }))).toEqual([]) // not due, never chased: nothing shown
-  })
-  it('uses the supplier\'s own median plus one once it has 3 replies', () => {
-    const slow = { replied: 3, medianReplyDays: 4 } // wait 5 working days
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-23', ...slow })] }))).toEqual([]) // Mon + 5 = Mon 30
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-20', ...slow })] }))).toHaveLength(1) // Fri + 5 = Fri 27
-    // two replies are too few to trust the median
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-23', replied: 2, medianReplyDays: 9 })] }))).toHaveLength(1)
-  })
-  it('measures from the last chase, and a chased supplier waits with its return date', () => {
-    const [e] = ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-16', lastChasedOn: '2026-11-26', chaseCount: 1 })] }))
-    expect(e.waiting).toEqual({ chasedOn: '2026-11-26', nextNudgeOn: '2026-11-30' }) // 2 working days: Fri, Mon
-    expect(e.waitingTitle).toBe('Supplier followed up')
-  })
-  it('names the supplier, not the customer', () => {
-    const [e] = ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-20' })] }))
-    expect(e.party).toBe('Metro Process Controls')
-  })
-  it('is due again at once when the reply-by date has passed without a chase since', () => {
-    // bid due Tue 1 Dec: reply-by = Fri 27 Nov (2 working days before = Thu 26? computed by supplierReplyBy), sent Mon 23.
-    const r = rfq({ dueOn: '2026-11-30' })
-    const quiet = inq({ sentOn: '2026-11-25', lastChasedOn: '2026-11-26', chaseCount: 1 })
-    // chased yesterday, bid within 3 days: wait 1 working day, so due today anyway
-    expect(ruleChaseSupplier(ctx({ rfqs: [r], inquiries: [quiet] }))[0].waiting).toBeUndefined()
-  })
-  it('the reply-by date alone makes it due, even while the (slow supplier\'s) cooldown has not passed', () => {
-    // Sent Thu 19 Nov, bid due Wed 25 Nov: reply-by = Mon 23 Nov. A supplier with a 9-day median waits 10 working days
-    // (Thu 3 Dec), so only the passed reply-by date can raise it today (Fri 27).
-    const r = rfq({ dueOn: '2026-11-25' })
-    const slow = inq({ sentOn: '2026-11-19', replied: 3, medianReplyDays: 9 })
-    const [e] = ruleChaseSupplier(ctx({ rfqs: [r], inquiries: [slow] }))
-    expect(e?.waiting).toBeUndefined()
-    expect(e?.actionDueOn).toBe('2026-11-23')
-    // chased after the reply-by date: back to the cooldown, so it waits
-    const [w] = ruleChaseSupplier(ctx({ rfqs: [r], inquiries: [{ ...slow, lastChasedOn: '2026-11-24', chaseCount: 1 }] }))
-    expect(w?.waiting).toBeDefined()
-  })
-  it('suggests floating elsewhere from the second chase', () => {
-    const at = (n: number) => ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-10', lastChasedOn: '2026-11-18', chaseCount: n })] }))[0]
-    expect(at(1).escalation).toBeUndefined()
-    expect(at(THRESHOLDS.supplierEscalationChases).escalation).toBe('float_elsewhere')
-  })
-  it('is not raised for a supplier that quoted, declined, or was never sent', () => {
-    for (const o of [{ responseState: 'quoted' }, { responseState: 'no_offer' }, { sentOn: null }]) {
-      expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-10', ...o })] }))).toEqual([])
-    }
   })
 })
 
@@ -533,13 +479,13 @@ describe('the whole list', () => {
     expect(groupItems(items).active.map(i => i.subjectId)).toEqual(['c', 'b', 'a'])
   })
   it('orders Waiting by return date', () => {
-    const w = ruleChaseSupplier(
+    const w = ruleChaseCustomer(
       ctx({
         rfqs: [rfq({ id: 'a', number: 1 }), rfq({ id: 'b', number: 2 })],
-        inquiries: [inq({ id: 'ia', rfqId: 'a', sentOn: '2026-11-20', lastChasedOn: '2026-11-27', chaseCount: 1 }), inq({ id: 'ib', rfqId: 'b', sentOn: '2026-11-20', lastChasedOn: '2026-11-26', chaseCount: 1 })],
+        clarifications: [clar({ id: 'ca', rfqId: 'a', lastAskedOn: '2026-11-27', askCount: 2 }), clar({ id: 'cb', rfqId: 'b', lastAskedOn: '2026-11-26', askCount: 2 })],
       }),
     )
-    expect(groupItems(w).waiting.map(i => i.subjectId)).toEqual(['ib', 'ia'])
+    expect(groupItems(w).waiting.map(i => i.subjectId)).toEqual(['b', 'a'])
   })
   it('an engineer never gets a money item, and the empty list is empty', () => {
     const v = buildToday(ctx({ receivables: [rec()], monthEnd: { month: '2026-10-01', checks: 3, closed: false }, today: '2026-11-03' }, 'engineer'))
@@ -670,10 +616,6 @@ describe('actionDueOn per rule', () => {
     expect(e.badge).toEqual({ text: '4 days overdue', tone: 'warning' })
     // with the bid close the wait is 1 working day
     expect(ruleChaseCustomer(ctx({ rfqs: [rfq({ dueOn: '2026-12-01' })], clarifications: [clar({ lastAskedOn: '2026-11-25' })] }))[0].actionDueOn).toBe('2026-11-26')
-  })
-  it('chase supplier: the last contact plus the wait, or the send plus the wait when never chased', () => {
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-20' })] }))[0].actionDueOn).toBe('2026-11-24') // Fri + 2
-    expect(ruleChaseSupplier(ctx({ rfqs: [rfq()], inquiries: [inq({ sentOn: '2026-11-10', lastChasedOn: '2026-11-20', chaseCount: 1 })] }))[0].actionDueOn).toBe('2026-11-24')
   })
   it('relay answers: the day the customer answered', () => {
     const [e] = ruleRelayAnswers(ctx({ rfqs: [rfq()], inquiries: [inq({ answersToRelay: 2, answeredOn: '2026-11-25' })] }))
