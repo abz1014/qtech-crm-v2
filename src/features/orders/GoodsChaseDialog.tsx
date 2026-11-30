@@ -16,6 +16,7 @@ import { MessageActions } from '@/ui/MessageActions'
 import { WhatsAppText } from '@/ui/WhatsAppText'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/useToast'
+import { useRecordOnce } from '@/ui/useRecordOnce'
 import { chaseClipboardText, COMPANY_NAME } from '@/features/rfqs/lib'
 import { buildGoodsDraft } from '@/features/today/chaseDraft'
 import { performChase, useLegDraft, useRefreshAfterChase } from '@/features/today/hooks'
@@ -25,7 +26,8 @@ import { useMyJobTitle } from '@/features/orders/hooks'
 /*
  * Goods chase from the order page (O03). It reuses the R16 generator (buildGoodsDraft, so the wording, the reference and the firmer tone
  * after 30 days are the same as on Today) and the R16 stamp (stamp_goods_chase through performChase, with the same 10 s Undo).
- * "Copy and mark chased" is one tap: copy, stamp, Undo.
+ * "Copy and mark chased" is one tap: copy, stamp, Undo. Open in WhatsApp / Open in email is one tap too (owner decision 2026-11-30):
+ * opening stamps the chase with the same Undo, once, and closes the dialog.
  * The message shown is in the channel the person used last (useChannelPreference); the other is a quiet link (ChannelLink, R2-07),
  * never a two-option switch. The Open in WhatsApp / Open in email buttons are the footer's MessageActions, so ChannelLink here has no
  * open slot of its own (it would draw the same button twice).
@@ -41,8 +43,10 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
   const [channel, setChannel] = useChannelPreference()
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  // A WhatsApp / email link was opened: the dialog stays open and offers "Mark chased" (opening never marks).
+  // A WhatsApp / email link was opened: that records the follow-up (owner decision 2026-11-30), once until an Undo. If the record
+  // failed the dialog stays open and offers "Record follow-up" to try again.
   const [opened, setOpened] = useState(false)
+  const once = useRecordOnce()
   const today = businessToday()
 
   const draft = useMemo(() => {
@@ -72,8 +76,8 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
 
   const text = draft ? chaseClipboardText(channel === 'email' ? draft.email : draft.whatsapp) : ''
 
-  /** Stamps the chase with Undo and closes the dialog. `copied`: the copy button did it, else a link was opened. */
-  const mark = async (copied: boolean) => {
+  /** Stamps the chase with Undo and closes the dialog; true when it stamped. `copied`: the copy button did it, else a link was opened. */
+  const mark = async (copied: boolean): Promise<boolean> => {
     try {
       const r = await performChase({ kind: 'goods', legId: leg.id, before: { lastChasedOn: leg.lastChasedOn, chaseCount: leg.chaseCount } })
       setCopied(true)
@@ -87,6 +91,7 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
             try {
               await r.undo()
               setCopied(false)
+              once.forget(leg.id)
             } finally {
               void refresh()
             }
@@ -98,8 +103,10 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
         },
       })
       onClose()
+      return true
     } catch (err) {
       toast({ title: copied ? 'Copied, but it was not marked' : 'It was not marked', body: mapPgError(err).message, tone: 'danger' })
+      return false
     }
   }
 
@@ -118,15 +125,17 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
     }
   }
 
-  const markOnly = async () => {
-    if (!draft || busy) return
-    setBusy(true)
-    try {
-      await mark(false)
-    } finally {
-      setBusy(false)
-    }
-  }
+  /** A link was opened, or "Record follow-up" after an open whose record failed: stamps once, with Undo. */
+  const markOnly = () =>
+    once.run(leg.id, async () => {
+      if (!draft || busy || copied) return false
+      setBusy(true)
+      try {
+        return await mark(false)
+      } finally {
+        setBusy(false)
+      }
+    })
 
   return (
     <Dialog open busy={busy} onOpenChange={o => (o ? null : onClose())}>
@@ -152,11 +161,14 @@ export function GoodsChaseDialog({ order, leg, onClose }: { order: OrderHeader; 
                   email={{ subject: draft.email.subject, body: draft.email.body }}
                   variant={opened ? 'secondary' : 'primary'}
                   copy={{ label: 'Copy and record follow-up', onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-                  onOpen={() => setOpened(true)}
+                  onOpen={() => {
+                    setOpened(true)
+                    void markOnly()
+                  }}
                   channel={channel}
                   onChannelChange={setChannel}
                 />
-                {opened ? (
+                {opened && !once.has(leg.id) ? (
                   <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()}>
                     Record follow-up
                   </Button>

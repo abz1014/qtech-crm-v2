@@ -12,6 +12,7 @@ import { MessageActions } from '@/ui/MessageActions'
 import { ChannelLink } from '@/ui/ChannelLink'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/useToast'
+import { useRecordOnce } from '@/ui/useRecordOnce'
 import { WhatsAppText } from '@/ui/WhatsAppText'
 import { invalidateAfter } from '@/features/invalidation'
 import { chaseClipboardText, COMPANY_NAME } from '@/features/rfqs/lib'
@@ -28,7 +29,8 @@ import type { ReceivableRow } from '@/features/money/payments/model'
  * The payment-reminder panel beside Receivables (M09; g2-money "receivables with the payment-reminder panel").
  * Pick an order: the message is already written from what is on record (invoice numbers, gross, received, balance, days
  * overdue, the customer's PO, the contact). "Copy and mark reminded" is the one tap: it copies the text, stamps every
- * invoice of the order through stamp_payment_reminder, and for 10 seconds offers Undo. Nothing is typed.
+ * invoice of the order through stamp_payment_reminder, and for 10 seconds offers Undo. Nothing is typed. Open in WhatsApp /
+ * Open in email is one tap too (owner decision 2026-11-30): opening stamps the reminder the same way, with the same Undo, once.
  *
  * Admin and sales only: Money is not routable for an engineer, the payment read refuses one, and stamp_payment_reminder is
  * not callable by one (RLS on invoices; pgTAP 0020 and the access matrix). Bank details are NOT printed: the owner has not
@@ -119,8 +121,10 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
   const [busy, setBusy] = useState(false)
   // After the tap: what the strip and footer say until the undo window closes and the screen re-reads.
   const [done, setDone] = useState<{ count: number; undo: () => Promise<void>; open: boolean; copied: boolean } | null>(null)
-  // A WhatsApp / email link was opened: offer "Mark reminded" (opening never marks).
+  // A WhatsApp / email link was opened. Opening marks it reminded (owner decision 2026-11-30), once until an Undo; "Mark reminded"
+  // shows only if that record failed, to try again.
   const [opened, setOpened] = useState(false)
+  const once = useRecordOnce()
   const timer = useRef<number | null>(null)
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
 
@@ -213,11 +217,11 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
 
   const refresh = () => invalidateAfter(client, 'payment.remind', {})
 
-  /** Stamps every invoice of the order, with Undo. `copied`: the copy button did it, else a link was opened. */
-  const mark = async (copied: boolean) => {
+  /** Stamps every invoice of the order, with Undo; true when it stamped. `copied`: the copy button did it, else a link was opened. */
+  const mark = async (copied: boolean): Promise<boolean> => {
     if (stamps.length === 0) {
       toast({ title: copied ? 'Copied' : 'Nothing to mark', body: 'This order has no invoice to mark as reminded yet.', tone: 'neutral' })
-      return
+      return false
     }
     try {
       const r = await performChase({ kind: 'payment', invoiceIds: stamps.map(i => i.id), before: stamps })
@@ -227,8 +231,10 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
         setDone(d => (d ? { ...d, open: false } : d))
         void refresh()
       }, UNDO_SECONDS * 1000)
+      return true
     } catch (err) {
       toast({ title: copied ? 'Copied, but it was not marked' : 'It was not marked', body: mapPgError(err).message, tone: 'danger' })
+      return false
     }
   }
 
@@ -248,15 +254,17 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
     }
   }
 
-  const markOnly = async () => {
-    if (busy || done) return
-    setBusy(true)
-    try {
-      await mark(false)
-    } finally {
-      setBusy(false)
-    }
-  }
+  /** A link was opened, or "Mark reminded" after an open whose record failed: stamps once, with Undo. */
+  const markOnly = () =>
+    once.run(row.orderId, async () => {
+      if (busy || done) return false
+      setBusy(true)
+      try {
+        return await mark(false)
+      } finally {
+        setBusy(false)
+      }
+    })
 
   const undo = async () => {
     if (!done) return
@@ -264,6 +272,7 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
     try {
       await done.undo()
       setDone(null)
+      once.forget(row.orderId)
     } catch (err) {
       toast({ title: 'Could not take the reminder back', body: mapPgError(err).message, tone: 'danger' })
     } finally {
@@ -330,12 +339,15 @@ function ReminderBody({ row, today }: { row: ReceivableRow; today: string }) {
               email={{ subject: draft.email.subject, body: draft.email.body }}
               variant={opened ? 'secondary' : 'primary'}
               copy={{ label: 'Copy and mark reminded', onCopy: copyAndMark, busy, busyLabel: 'Marking' }}
-              onOpen={() => setOpened(true)}
+              onOpen={() => {
+                setOpened(true)
+                void markOnly()
+              }}
               onFixContact={() => navigate(`/companies/${row.companyId}`)}
               channel={channel}
               onChannelChange={setChannel}
             />
-            {opened ? (
+            {opened && !once.has(row.orderId) ? (
               <Button variant="primary" icon={Check} busy={busy} busyLabel="Marking" onClick={() => void markOnly()} className="min-h-touch md:min-h-0">
                 Mark reminded
               </Button>

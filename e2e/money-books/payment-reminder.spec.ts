@@ -103,7 +103,7 @@ test.describe('payment-reminder panel (M09)', () => {
     expect(await invoiceRow(s.invoiceId)).toEqual({ last_reminded_on: null, reminder_count: 0 })
   })
 
-  test('Open in WhatsApp is a wa.me link with the text filled in and marks nothing; Mark reminded stamps, Undo takes it back', async ({ page }) => {
+  test('Open in WhatsApp is a wa.me link with the text filled in and marks it reminded in the same tap (owner decision 2026-11-30); Undo takes it back', async ({ page }) => {
     const s = await seedOverdue()
     await openAs(page, 'admin', '/money/receivables')
     await pick(page, s)
@@ -121,9 +121,9 @@ test.describe('payment-reminder panel (M09)', () => {
     expect(opened).toHaveLength(1)
     expect(opened[0]).toMatch(/^https:\/\/wa\.me\/923005550118\?text=[^&]+$/)
     expect(decodeURIComponent(opened[0].split('?text=')[1])).toContain('Mr. Faisal Qureshi')
-    expect(await invoiceRow(s.invoiceId)).toEqual({ last_reminded_on: null, reminder_count: 0 }) // opening never marks
-    await panel.getByRole('button', { name: 'Mark reminded', exact: true }).click()
+    // Opening is the reminder: one tap, no separate Mark reminded to press, and only one reminder on record.
     await expect(panel.getByText(/Reminder 1 recorded today/)).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Mark reminded', exact: true })).toHaveCount(0)
     await expect.poll(() => invoiceRow(s.invoiceId)).toEqual({ last_reminded_on: today(), reminder_count: 1 })
     await panel.getByRole('button', { name: 'Undo' }).click()
     await expect(panel.getByRole('button', { name: 'Copy and mark reminded' })).toBeVisible()
