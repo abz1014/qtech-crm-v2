@@ -79,6 +79,12 @@ describe('target tile working', () => {
     expect(w?.behind).toBe(330_000)
     expect(w?.behindExact).toBeCloseTo(332_608.7)
     expect(millions(w?.onPace ?? 0)).toBe('3.78M')
+    expect(w?.donePct).toBe(57)
+  })
+  it('the percent done rounds down and is not capped', () => {
+    expect(targetWorking({ ...t, achievedNet: 5_999_999 }, TODAY)?.donePct).toBe(99)
+    expect(targetWorking({ ...t, achievedNet: 6_720_000, behindPace: 0 }, TODAY)?.donePct).toBe(112)
+    expect(targetWorking({ ...t, achievedNet: 0 }, TODAY)?.donePct).toBe(0)
   })
   it('ahead of pace', () => {
     const w = targetWorking({ ...t, achievedNet: 4_100_000, behindPace: 0 }, TODAY)

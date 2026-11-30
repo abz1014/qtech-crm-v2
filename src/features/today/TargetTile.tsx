@@ -8,7 +8,7 @@ import { Icon } from '@/ui/Icon'
 import { InfoTip } from '@/ui/InfoTip'
 import { Skeleton } from '@/ui/Skeleton'
 import { useMyTarget } from '@/features/today/hooks'
-import { millions, targetWorking, type TargetWorking } from '@/features/today/targetModel'
+import { millions, pkr, targetWorking, type TargetWorking } from '@/features/today/targetModel'
 
 /*
  * Target tile (g2-today-b2 "Target tile, with the working"). The person's OWN quarter only: my_target_progress() takes
@@ -17,7 +17,6 @@ import { millions, targetWorking, type TargetWorking } from '@/features/today/ta
  */
 // Whole rupees on the tile and in the working (audit T3: "PKR 3,862,102", not "3,862,101.69"); the hover title keeps the paisa.
 const rupees = (n: number) => formatAmount(n, 'never')
-const pkr = (n: number) => `PKR ${rupees(n)}`
 
 export function TargetTile({ today, className }: { today: string; className?: string }) {
   const q = useMyTarget()

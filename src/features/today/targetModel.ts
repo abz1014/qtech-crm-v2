@@ -3,6 +3,7 @@
 // shows how. Pure. This is the person's OWN progress only: nobody else's number ever reaches this code.
 
 import { daysBetween } from '@/features/rfqs/lib/dateText'
+import { formatAmount } from '@/lib/money'
 import type { TargetProgress } from '@/features/today/api'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -14,6 +15,9 @@ export const roundToTile = (n: number): number => Math.round(n / TILE_ROUNDING) 
 export function quarterStart(year: number, quarter: number): string {
   return `${year}-${String((quarter - 1) * 3 + 1).padStart(2, '0')}-01`
 }
+
+/** Whole rupees with the currency word ("PKR 3,862,102"), as the tile and the top bar's target both show them. */
+export const pkr = (n: number): string => `PKR ${formatAmount(n, 'never')}`
 
 const dayMonth = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
 
@@ -39,6 +43,8 @@ export interface TargetWorking {
   /** Bar geometry, 0 to 100: how far the fill reaches and where the on-pace marker sits. */
   fillPct: number
   markerPct: number
+  /** Whole percent of the target achieved, rounded down (99.6 is not yet 100), and not capped: 112 when over. */
+  donePct: number
   excludedCount: number
 }
 
@@ -70,6 +76,7 @@ export function targetWorking(t: TargetProgress, today: string): TargetWorking |
     status,
     fillPct: pct(t.achievedNet),
     markerPct: pct(t.onPaceNet),
+    donePct: Math.max(Math.floor((t.achievedNet / t.targetNet) * 100), 0),
     excludedCount: t.excludedCount,
   }
 }

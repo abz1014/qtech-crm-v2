@@ -13,6 +13,7 @@ import { CaptureProvider } from '@/app/capture/CaptureProvider'
 import { Rail } from '@/app/shell/Rail'
 import { useRailCollapsed } from '@/app/shell/useRailCollapsed'
 import { TopBar } from '@/app/shell/TopBar'
+import { TargetSlot } from '@/app/shell/TargetSlot'
 import type { NavCounts } from '@/app/shell/useNavCounts'
 import { usePageSettled } from '@/app/usePageSettled'
 import { markContentDrawn, whenContentDrawn } from '@/lib/afterContent'
@@ -120,8 +121,9 @@ function Frame({ user, counts: given }: { user: SessionUser; counts?: Partial<Re
         Skip to content
       </a>
       <Rail user={user} counts={badges} dots={dots} collapsed={collapsed} onToggle={toggleRail} />
-      <TopBar user={user} onSearch={palette.open} />
-      <MobileBar user={user} title={title} onSearch={palette.open} />
+      {/* The target chip waits for the page's data (settled), as the counts do: it is never on the first paint's path. */}
+      <TopBar user={user} onSearch={palette.open} target={<TargetSlot role={user.role} ready={settled} />} />
+      <MobileBar user={user} title={title} onSearch={palette.open} target={<TargetSlot role={user.role} ready={settled} touch />} />
       <main ref={mainRef} id="main" tabIndex={-1} className="relative min-h-0 min-w-0 overflow-y-auto focus:outline-none">
         {/* Offline on a page this device never kept: says so above its placeholders instead of leaving them to pulse. */}
         <OfflineSkeletonNotice root={mainRef} />
