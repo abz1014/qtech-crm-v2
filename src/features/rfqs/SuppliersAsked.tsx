@@ -9,6 +9,7 @@ import { mapPgError } from '@/lib/pgErrors'
 import { rfqRef } from '@/lib/refs'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
+import { MenuItem, MenuSeparator, Popover, PopoverContent, PopoverTrigger } from '@/ui/Popover'
 import { SegmentedControl } from '@/ui/SegmentedControl'
 import { Tag } from '@/ui/Tag'
 import { Select } from '@/ui/form/Select'
@@ -21,7 +22,7 @@ import { ChannelLink } from '@/ui/ChannelLink'
 import { ChasedByNote, ChaseNote, FormattedMessage, MoreToggle, RecipientRow, ReplyByField, SubjectRow, TickList } from '@/features/rfqs/ChaseParts'
 import { useChooseSuppliers } from '@/features/rfqs/escalationLogic'
 import { askedAboutText } from '@/features/rfqs/lib/askedItems'
-import { askedReachText, isAsked, REACH_WORDS, sortSuppliers, supplierCounts, supplierCountsText, supplierReach, supplierStage, type Reach, type SupplierCounts } from '@/features/rfqs/lib/coverage'
+import { hasReplied, REACH_WORDS, sortSuppliers, supplierReach, type Reach } from '@/features/rfqs/lib/coverage'
 import { FloatElsewhere } from '@/features/rfqs/FloatElsewhere'
 import { useRestoreSupplierChase, useSetInquiryNoOffer, useStampSupplierChase } from '@/features/rfqs/hooks'
 import { useSignature } from '@/features/rfqs/useSignature'
@@ -36,23 +37,23 @@ import {
   qtyText,
   reasonLabel,
   sentLine,
-  supplierMemoryLine,
   supplierReplyBy,
   supplierReturnsOn,
   type EnquiryVariant,
   type RateTable,
-  type SupplierFacts,
 } from '@/features/rfqs/lib'
 import { formatDay } from '@/lib/formatDay'
 
 /*
- * "Suppliers asked" (g2-rfq-detail rail; UX audit 2026-10-19; grade-B R2, R3, R4 2026-10-22): every supplier asked, listed ONCE on
- * the page, with where each one stands and the one way in to their reply. Under each name: one chip (Priced 2 of 4, Waiting for
- * prices chased ×1, Cannot quote, Not asked yet), when it was sent and a memory line from v_supplier_stats ("Replied 5 of 7,
- * usually ~2 days, now 5 days"; amber when the wait is longer than usual). "Enter reply" (or "Edit reply" once there is a price)
- * opens the reply dialog (SupplierReplies.tsx), which holds the prices, Paste reply and "Cannot quote". A supplier who cannot quote
- * shows the reason and Take back. An engineer (owner decision 2026-10-22: engineers see and write no prices) sees who replied and
- * who is waited on, and can chase, but has no Enter or Edit reply: the dialog is a price form and never opens for them.
+ * "Suppliers asked": who was contacted, listed ONCE on the page. Quote first (owner, 24 Nov 2026, again 30 Nov): the CRM records
+ * which suppliers were asked; nobody has to enter what each one replied, and the quotation never waits on them. So a row is the
+ * name, Local or International, "Asked Mon 30 Nov", Follow up and Show message. A supplier whose reply was entered also shows its chip
+ * (Priced 2 of 4, Cannot quote); a supplier still silent shows no "waiting" chip, bar or counter.
+ *
+ * Entering a reply is optional and quiet: one "Enter a supplier reply" menu under the list names every supplier asked (and
+ * "Another supplier"), and opens the reply dialog (SupplierReplies.tsx), which holds the prices, Paste reply and "Cannot quote".
+ * A supplier who cannot quote shows the reason and Take back. An engineer (owner decision 2026-10-22: engineers see and write no
+ * prices) can follow up but has no reply menu: the dialog is a price form and never opens for them.
  *
  * The chase (`chase`):
  *   card    the RFQ is waiting for prices: the first supplier still owing a price shows a short preview of the message and
@@ -64,7 +65,7 @@ import { formatDay } from '@/lib/formatDay'
  *   none    a quotation went out, or the RFQ is won or closed: no chase at all.
  * The channel is the person's remembered one, with the other as a link under "Show the whole message". The text lists only the
  * items that supplier has not priced, and never names the customer or the Q-Tech price. From the second chase it asks for a "cannot
- * offer" today. While the card shows, the other suppliers have Enter reply and Chase only: the card's "Message for" picker
+ * offer" today. While the card shows, the other suppliers have Follow up only: the card's "Message for" picker
  * switches it to another supplier (one control instead of a "Show message" on every row; grade-A 9, at most ~25 actions).
  *
  * Phone (grade-A 6 fix 2): the page opens at the first supplier still without a reply (`jump`), and a supplier who has answered
@@ -77,7 +78,6 @@ interface Props {
   rfq: RfqHeader
   items: RfqItemRow[]
   inquiries: InquiryRow[]
-  stats: Readonly<Record<string, SupplierFacts | undefined>> | undefined
   /** Today's rates, handed to the reply dialog (which no longer converts a typed price to PKR). */
   rates?: RateTable
   /** How much chase to show, by the RFQ's state (see above). */
@@ -94,13 +94,12 @@ interface Props {
   onOpened?: () => void
 }
 
-export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase = 'card', chaseIsMain = false, jump = false, onFloat, onReplyFrom, openFor, onOpened }: Props) {
+export function SuppliersAsked({ rfq, items, inquiries, rates = {}, chase = 'card', chaseIsMain = false, jump = false, onFloat, onReplyFrom, openFor, onOpened }: Props) {
   const chaseable = chase === 'none' ? [] : inquiries.filter(i => canChaseInquiry(i, items))
   const [picked, setPicked] = useState<string | null>(null)
   const [channel, setChannel] = useChannelPreference()
   // The follow-up message opens only on "Show message" (owner, 18 Nov 2026: open by itself it filled half the step). "Follow up" stays 1 tap.
   const open = chaseable.find(i => i.id === picked)
-  const today = businessToday()
   const reply = useReplyDialog()
   // A reply is prices: an engineer has no Enter or Edit reply and the dialog never opens (owner decision 2026-10-22).
   const prices = useSeesPrices()
@@ -137,7 +136,6 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
     jumpToReplyRow(firstAwaiting)
   }, [phone, jump, firstAwaiting, rfq.id])
 
-  // No count here: the Quotation step's header already says "1 of 2 answered" (owner, 18 Nov 2026: it was said three times).
   return (
     <DetailPanel
       title="Suppliers asked"
@@ -159,11 +157,8 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
     >
       <ul>
         {listed.map(i => {
-          const awaiting = Boolean(i.sentOn) && !i.noOfferOn && i.lines.length === 0
-          const mem = supplierMemoryLine(stats?.[i.supplierId], awaiting && i.sentOn ? daysSince(i.sentOn, today) : null)
           const can = chase !== 'none' && canChaseInquiry(i, items)
           const declinedAll = Boolean(i.noOfferOn) && i.lines.length === 0
-          const label = i.lines.length > 0 ? 'Edit reply' : 'Enter reply'
           // Phone: a supplier who has answered folds to one line (the name and its chip) until tapped.
           const foldable = phone && (i.lines.length > 0 || Boolean(i.noOfferOn)) && open?.id !== i.id
           const folded = foldable && !unfolded.has(i.id)
@@ -196,24 +191,17 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <b className="type-row min-w-0 flex-1 basis-[10rem] break-words">{i.supplierName}</b>
                   <ReachTag country={i.supplierCountry} />
-                  <ReplyChip inquiry={i} itemCount={replyItems(i, items).length} />
+                  {/* A chip only once a reply is entered: a silent supplier is just "asked", never "waiting". */}
+                  {hasReplied(i) ? <ReplyChip inquiry={i} itemCount={replyItems(i, items).length} /> : null}
                 </div>
               )}
               {folded ? null : (
                   <div id={detailId} className="contents">
                     <p className="text-sm text-fg-muted">{sentLine(i)}</p>
-                    {isAsked(i) ? <ReplyProgress inquiry={i} items={items} today={today} /> : null}
                     <AskedAboutLine inquiry={i} items={items} />
-                    {mem ? <p className={mem.late ? 'text-sm text-tone-warning-fg' : 'text-sm text-fg-muted'}>{mem.text}</p> : null}
                     <ChasedByNote byId={i.lastChasedBy} at={i.lastChasedOn} />
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                      {declinedAll ? (
-                        <TakeBack rfq={rfq} inquiry={i} />
-                      ) : !prices ? null : (
-                        <Button size="sm" icon={i.lines.length > 0 ? Pencil : Plus} onClick={() => reply.show(i.id)} aria-label={`${label}, ${i.supplierName}`}>
-                          {label}
-                        </Button>
-                      )}
+                      {declinedAll ? <TakeBack rfq={rfq} inquiry={i} /> : null}
                       {can && open?.id !== i.id ? <ChaseNow rfq={rfq} items={items} inquiry={i} variant={channel} /> : null}
                       {/* While a card shows, its "Message for" picker reaches the others; with no card, each row offers it. */}
                       {can && !open ? (
@@ -247,23 +235,10 @@ export function SuppliersAsked({ rfq, items, inquiries, stats, rates = {}, chase
         })}
       </ul>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-0 pt-4">
-        <span className="text-sm text-fg-muted" data-asked-reach>
-          {askedReachText(inquiries)}
-        </span>
         <Button icon={Plus} onClick={onFloat}>
           Ask more suppliers
         </Button>
-        {/* A reply from someone not asked from here (a call, the owner's WhatsApp): rare, so a small link, not a second button. */}
-        {onReplyFrom ? (
-          <button
-            type="button"
-            onClick={onReplyFrom}
-            className="inline-flex min-h-touch items-center gap-2 rounded-control text-left text-sm font-medium text-fg-muted underline underline-offset-4 hover:text-fg"
-          >
-            <Icon icon={MessageSquareReply} />
-            Enter reply from another supplier
-          </button>
-        ) : null}
+        {prices ? <EnterReplyMenu inquiries={sorted} onPick={id => reply.show(id)} onReplyFrom={onReplyFrom} /> : null}
       </div>
       {replying ? (
         <SupplierReplyDialog
@@ -288,33 +263,43 @@ function ReachTag({ country }: { country: string | null }) {
   return r ? <Tag className="font-sans">{REACH_WORDS[r]}</Tag> : null
 }
 
-/** The order of the bar's parts, and their tones. */
-const BAR: { key: keyof Omit<SupplierCounts, 'asked' | 'total' | 'not-asked'>; tone: string }[] = [
-  { key: 'priced', tone: 'bg-tone-success-fg' },
-  { key: 'later', tone: 'bg-tone-warning-fg' },
-  { key: 'cannot', tone: 'bg-tone-danger-fg' },
-  { key: 'left-out', tone: 'bg-line-strong' },
-  { key: 'no-reply', tone: 'bg-selected' },
-]
-
 /**
- * Where one supplier stands across the items it was asked about: a thin stacked bar (priced, later, cannot, left out, no reply)
- * and the same in words, "Asked for 5 of 31 · 4 priced · 1 cannot". Nothing back yet: "No reply · 6 days since asked".
+ * "Enter a supplier reply": optional, so one quiet link under the list, not a button on every supplier (owner, 30 Nov 2026).
+ * Each supplier asked opens its reply dialog ("Edit reply" once one is in); "Another supplier" is someone not asked from here.
  */
-function ReplyProgress({ inquiry, items, today }: { inquiry: InquiryRow; items: readonly RfqItemRow[]; today: string }) {
-  if (items.length === 0) return null
-  const c = supplierCounts(inquiry, items)
-  const silent = supplierStage(inquiry, items) === 'no-reply'
-  const days = inquiry.sentOn ? daysSince(inquiry.sentOn, today) : null
+function EnterReplyMenu({ inquiries, onPick, onReplyFrom }: { inquiries: readonly InquiryRow[]; onPick: (inquiryId: string) => void; onReplyFrom?: () => void }) {
   return (
-    <div className="mt-1 grid max-w-[32rem] gap-1" data-reply-progress={inquiry.supplierId}>
-      <span aria-hidden="true" className="flex h-[6px] overflow-hidden rounded-round bg-selected">
-        {c.asked > 0 ? BAR.map(b => (c[b.key] > 0 ? <i key={b.key} className={b.tone} style={{ width: `${(c[b.key] / c.asked) * 100}%` }} /> : null)) : null}
-      </span>
-      <span className="text-sm text-fg-2">
-        {silent ? `${c.asked === c.total ? `Asked for all ${c.total}` : `Asked for ${c.asked} of ${c.total}`} · No reply${days !== null ? ` · ${days} ${days === 1 ? 'day' : 'days'} since asked` : ''}` : supplierCountsText(c)}
-      </span>
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          className="inline-flex min-h-touch items-center gap-2 rounded-control text-left text-sm font-medium text-fg-muted underline underline-offset-4 hover:text-fg"
+        >
+          <Icon icon={MessageSquareReply} />
+          Enter a supplier reply
+          <Icon icon={ChevronDown} size="sm" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent variant="menu" align="start" aria-label="Enter a supplier reply" className="min-w-[16rem]">
+        {inquiries.map(i => {
+          const edit = i.lines.length > 0
+          return (
+            <MenuItem key={i.id} icon={edit ? Pencil : Plus} onClick={() => onPick(i.id)} aria-label={`${edit ? 'Edit reply' : 'Enter reply'}, ${i.supplierName}`}>
+              {i.supplierName}
+            </MenuItem>
+          )
+        })}
+        {onReplyFrom ? (
+          <>
+            {inquiries.length > 0 ? <MenuSeparator /> : null}
+            <MenuItem icon={MessageSquareReply} onClick={onReplyFrom}>
+              Another supplier
+            </MenuItem>
+          </>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   )
 }
 

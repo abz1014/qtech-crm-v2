@@ -48,6 +48,19 @@ export function useSetCostsCompleteMany() {
   })
 }
 
+/** The expected margin (v_order_margin, 0150). Admin only (`enabled`); kept under the order's costs key, so an expense or an order edit refreshes it. */
+export function useOrderMargin(orderId: string | undefined, enabled: boolean) {
+  return useQuery({ queryKey: [...qk.money.orderCosts(orderId ?? ''), 'margin'], queryFn: () => api.getOrderMargin(orderId as string), enabled: Boolean(orderId) && enabled })
+}
+
+export function useSetFreightEstimate(orderId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (value: number | null) => api.setFreightEstimate(orderId, value),
+    onSuccess: () => invalidateAfter(client, 'costs.save', { orderId }),
+  })
+}
+
 /** Cash so far on one order (admin only, `enabled`). Read fresh: a payment or an expense moves it. */
 export function useOrderCash(orderId: string | undefined, enabled: boolean) {
   return useQuery({ queryKey: [...qk.money.orderCosts(orderId ?? ''), 'cash'], queryFn: () => api.getOrderCash(orderId as string), enabled: Boolean(orderId) && enabled, staleTime: 0 })

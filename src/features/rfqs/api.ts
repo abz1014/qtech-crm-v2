@@ -5,7 +5,7 @@ import type { ViewRow } from '@/features/dbTypes'
 import type { FloatItemPayload } from '@/features/rfqs/lib/intakeModel'
 import type { EvidenceFeedRow } from '@/features/rfqs/lib/ranking/reasons'
 import type { PlannedPrice } from '@/features/rfqs/lib/replySave'
-import type { AskOutcome, CategoryEvidenceRow, CategoryOption, ManualTagRow, SupplierItemMemoryRow, SupplierRecord, SupplierStatsRow } from '@/features/rfqs/lib/supplierSuggestion'
+import type { AskOutcome, CategoryEvidenceRow, CategoryOption, ManualTagRow, SupplierItemMemoryRow, SupplierRecord } from '@/features/rfqs/lib/supplierSuggestion'
 
 /*
  * RFQs: every database call for the intake screen (R05). This is the only file that names an RFQ table or
@@ -1100,30 +1100,6 @@ export async function restoreQuoteLine(line: QuoteLineRow): Promise<void> {
     { onConflict: 'inquiry_id,rfq_item_id' },
   )
   if (error) throw error
-}
-
-/** v_supplier_stats for the suppliers on this RFQ (asked, replied, the usual reply time), for the memory line under each name. */
-export async function listSupplierStatsFor(supplierIds: readonly string[]): Promise<Record<string, SupplierStatsRow>> {
-  const db = requireSupabase()
-  if (supplierIds.length === 0) return {}
-  const rows = unwrap(
-    await db.from('v_supplier_stats').select('supplier_id, asked, replied, no_offer, median_reply_days, last_contact, reply_days_n').in('supplier_id', [...supplierIds]),
-  )
-  const out: Record<string, SupplierStatsRow> = {}
-  for (const r of rows) {
-    if (!r.supplier_id) continue
-    out[r.supplier_id] = {
-      supplier_id: r.supplier_id,
-      asked: r.asked,
-      replied: r.replied,
-      no_offer: r.no_offer,
-      median_reply_days: r.median_reply_days,
-      last_contact: r.last_contact,
-      reply_days_n: r.reply_days_n,
-      brand_ids: null,
-    }
-  }
-  return out
 }
 
 /** Ask more suppliers (Float to another supplier, Copy enquiry text): an inquiry per supplier, stamped sent today. Suppliers already asked are left alone. */

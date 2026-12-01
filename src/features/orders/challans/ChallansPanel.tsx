@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { FileDown, FileText, Plus } from 'lucide-react'
 import { useSeesPrices } from '@/app/session'
 import { formatDay } from '@/lib/formatDay'
+import { formatAmount } from '@/lib/money'
 import { mapPgError } from '@/lib/pgErrors'
 import { cn } from '@/lib/utils'
 import { Button } from '@/ui/Button'
@@ -10,11 +11,12 @@ import { CARD } from '@/ui/card'
 import { Dialog, DialogContent } from '@/ui/Dialog'
 import { Checkbox } from '@/ui/form/Checkbox'
 import { Field } from '@/ui/form/Field'
+import { NumberInput } from '@/ui/form/NumberInput'
 import { TextArea, TextField } from '@/ui/form/TextField'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/useToast'
 import type { OrderHeader, OrderItemRow } from '@/features/orders/api'
-import { useCreateChallan, useOrderChallans } from '@/features/orders/challans/hooks'
+import { useCreateChallan, useOrderChallans, useRecordCourierCharge } from '@/features/orders/challans/hooks'
 import { defaultDeliverTo, pickPayload, pickProblem, startPick, type ChallanRow, type PickLine } from '@/features/orders/challans/model'
 import { buildChallanDoc, challanFileName } from '@/features/orders/challans/pdf/doc'
 import { generateChallanPdf } from '@/features/orders/challans/pdf/generate'
@@ -25,6 +27,8 @@ import { companyProfileQuery } from '@/features/settings/hooks'
  * Delivery challans of an order (migration 0131): the list of those issued, each with a download, and "New challan". The new one starts as
  * every goods line at its full quantity; untick a line or lower a quantity for a part delivery. Where it goes starts as the site and can be
  * changed. Any role may issue one (an engineer takes the goods to site); the paper has no price on it.
+ * Admin and sales also see "Courier charges, PKR" (optional, owner 30 Nov 2026): the local courier cost known at dispatch, booked as an
+ * expense of the order (record_courier_charge, 0150) so it reaches the order's cost. An engineer never sees the field.
  */
 export function ChallansPanel({ order, items, inFold = false }: { order: OrderHeader; items: readonly OrderItemRow[]; /** Drawn inside a FoldRow named "Delivery challans" (the job page's Delivery step): no region or heading of its own. */ inFold?: boolean }) {
   const challans = useOrderChallans(order.id)
@@ -145,6 +149,12 @@ function ChallanItem({ order, challan, card }: { order: OrderHeader; challan: Ch
 function NewChallanDialog({ order, items, onClose }: { order: OrderHeader; items: readonly OrderItemRow[]; onClose: () => void }) {
   const { toast } = useToast()
   const create = useCreateChallan(order.id)
+  const courier = useRecordCourierCharge(order.id)
+  // Money is for admin and sales; an engineer issuing a challan never sees the courier field.
+  const money = useSeesPrices()
+  const [courierPkr, setCourierPkr] = useState<number | null>(null)
+  const courierAmount = money && courierPkr !== null && courierPkr > 0 ? Math.round(courierPkr * 100) / 100 : null
+  const busy = create.isPending || courier.isPending
   const file = useChallanDownload(order)
   const [lines, setLines] = useState<PickLine[]>(() => startPick(items))
   const [deliverTo, setDeliverTo] = useState(() => defaultDeliverTo(order))
@@ -154,8 +164,17 @@ function NewChallanDialog({ order, items, onClose }: { order: OrderHeader; items
   const issue = async () => {
     try {
       const challan = await create.mutateAsync({ lines: payload, deliverTo })
+      let courierNote = ''
+      if (courierAmount !== null) {
+        try {
+          await courier.mutateAsync({ amount: courierAmount, challanId: challan.id })
+          courierNote = ` · courier PKR ${formatAmount(courierAmount)} added to the order costs`
+        } catch (err) {
+          toast({ title: 'The courier charges were not saved', body: `Challan ${challan.number} is issued. ${mapPgError(err, { entity: 'expense' }).message}`, tone: 'danger' })
+        }
+      }
       onClose()
-      toast({ title: `Challan ${challan.number} issued`, body: order.companyName })
+      toast({ title: `Challan ${challan.number} issued`, body: `${order.companyName}${courierNote}` })
       await file.download(challan)
     } catch (err) {
       toast({ title: 'Could not issue the challan', body: mapPgError(err, { entity: 'challan' }).message, tone: 'danger' })
@@ -163,17 +182,17 @@ function NewChallanDialog({ order, items, onClose }: { order: OrderHeader; items
   }
 
   return (
-    <Dialog open busy={create.isPending} onOpenChange={o => (o ? null : onClose())}>
+    <Dialog open busy={busy} onOpenChange={o => (o ? null : onClose())}>
       <DialogContent
         icon={FileText}
         title="New delivery challan"
         context="Goods and quantities only, no prices. Untick a line or lower a quantity for a part delivery."
         footer={
           <>
-            <Button data-cancel onClick={onClose} disabled={create.isPending}>
+            <Button data-cancel onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button variant="primary" busy={create.isPending} busyLabel="Issuing" disabled={payload.length === 0} onClick={() => void issue()}>
+            <Button variant="primary" busy={busy} busyLabel="Issuing" disabled={payload.length === 0} onClick={() => void issue()}>
               Issue and download
             </Button>
           </>
@@ -198,6 +217,11 @@ function NewChallanDialog({ order, items, onClose }: { order: OrderHeader; items
           <Field label="Deliver to" requirement="optional">
             <TextArea rows={3} maxLength={500} value={deliverTo} onChange={e => setDeliverTo(e.target.value)} />
           </Field>
+          {money ? (
+            <Field label="Courier charges, PKR" requirement="optional" help="What the local courier charges for this delivery. It is added to the order costs. It is never printed on the challan.">
+              <NumberInput value={courierPkr} onChange={v => setCourierPkr(v === null ? null : Math.max(0, v))} prefix="PKR" min={0} data-testid="challan-courier" />
+            </Field>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

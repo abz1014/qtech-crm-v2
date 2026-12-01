@@ -37,6 +37,7 @@ import { cancelReasonLabel } from '@/features/orders/lib/cancel'
 import { lazyShown } from '@/lib/lazyDialog'
 import { VisitButton } from '@/features/orders/VisitDialog'
 import { OrderMoreMenu } from '@/features/orders/OrderMoreMenu'
+import { ExpectedMargin } from '@/features/money/costs/ExpectedMargin'
 
 // Downloaded the first time it opens, not with the order page (perf/lcp, lazyDialog.tsx).
 const ResolveBasisDialog = lazyShown(() => import('@/features/orders/ResolveBasisDialog').then(m => m.ResolveBasisDialog))
@@ -376,6 +377,7 @@ export function OrderHeaderBlock({
               <Cell title="Costs" icon={ClipboardCheck}>
                 {m?.costsState ? <StatusText dimension="costs" value={m.costsState} /> : null}
                 {m ? <CostsLine actual={m.actualCost ?? 0} expected={m.expectedCost} /> : null}
+                <ExpectedMargin orderId={order.id} orderNumber={order.number} />
               </Cell>
             ) : null}
           </div>

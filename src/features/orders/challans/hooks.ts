@@ -17,3 +17,12 @@ export function useCreateChallan(orderId: string) {
     onSuccess: () => invalidateAfter(client, 'order.update', { orderId }),
   })
 }
+
+/** Admin and sales: the courier charge of a challan, booked as an order expense (0150). Refreshes the expense lists and the order's costs. */
+export function useRecordCourierCharge(orderId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { amount: number; challanId: string }) => api.recordCourierCharge({ ...input, orderId }),
+    onSuccess: () => invalidateAfter(client, 'expense.save', {}),
+  })
+}

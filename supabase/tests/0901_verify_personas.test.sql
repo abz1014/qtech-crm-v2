@@ -313,7 +313,7 @@ from unnest(array['v_company_roles','v_rfq_state','v_inquiry_state','v_order_sta
                   'v_order_items_total','v_fx_latest','v_supplier_activity','v_supplier_category_evidence','v_supplier_stats',
                   'v_month_pnl','v_month_pnl_live','v_month_expense_category','v_month_team','v_gst_month',
                   'v_month_cash_flow','v_month_cash_out_detail','v_month_profit','v_wht_deducted','v_company_credit','v_order_profit',
-                  'v_report_rfq_outcomes','v_report_float','v_report_clarification_turnaround','v_report_repeat_customers','v_jobs','v_enquiry_costs']) v;   -- A6, P01
+                  'v_report_rfq_outcomes','v_report_float','v_report_clarification_turnaround','v_report_repeat_customers','v_jobs','v_enquiry_costs','v_order_margin']) v;   -- A6, P01
 
 -- ------------------------------------------------------------------ probes: functions (X)
 -- Each call is valid for an authorised caller and rolled back. A call counts as allowed when it returns rows (or a
@@ -363,6 +363,7 @@ insert into probes values
   ('next_invoice_number', '', 'X', 'select * from public.next_invoice_number()'),
   ('next_challan_number', '', 'X', 'select 1 where public.next_challan_number() is not null'),   -- 0131
   ('create_delivery_challan', '', 'X', 'select public.create_delivery_challan(@20)'),   -- 0131
+  ('record_courier_charge', '', 'X', 'select public.record_courier_charge(@20, 1)'),   -- 0150: admin and sales book a courier charge on the order; rolled back
   ('stamp_payment_reminder', '', 'X', 'select 1 from (select public.stamp_payment_reminder(array[@26]) r) x where r > 0'),
   ('stamp_tcs_sent', '', 'X', 'select 1 from (select public.stamp_tcs_sent(array[@26]) r) x where r > 0'),
   ('stamp_fbr_psid', '', 'X', $q$select 1 from (select public.stamp_fbr_psid(array[@26], 'P1') r) x where r > 0$q$),
@@ -594,8 +595,8 @@ select is((select array_agg(p.proname::text order by p.proname::text) from pg_pr
            where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prorettype <> 'trigger'::regtype
              and has_function_privilege('authenticated', p.oid, 'execute')),
           array['admin_health', 'apply_credit', 'archive_list', 'archive_preview', 'archive_rehide', 'archive_set', 'archive_unhide', 'attachment_is_priced', 'book_recurring_month', 'close_month', 'close_months_through', 'confirm_backup_decrypt_test', 'current_user_role', 'job_stage', 'month_closed', 'my_target_progress',
-                'order_receivables', 'receipt_locked', 'record_history_rows', 'record_refund', 'reopen_month', 'supplier_category_price_wins'],   -- 0093: role check inside, NULL counts for all but admin and sales
-  'the client-callable SECURITY DEFINER functions are exactly the reviewed twenty-two (0141: archive_set, archive_unhide, archive_rehide, archive_preview and archive_list, admin only inside; 0138: book_recurring_month, admin only inside, and pg_cron runs it; 0127: record_refund and apply_credit, admin only; 0120: admin_health and confirm_backup_decrypt_test, admin only inside; 0090: record_history_rows, refused unless record_history marked the transaction; 0093: supplier_category_price_wins; 0099: job_stage, words and a date only; 0100: attachment_is_priced, a yes/no for the storage policy; 0107: month_closed, a yes/no for the Invoice screen)');
+                'order_receivables', 'receipt_locked', 'record_courier_charge', 'record_history_rows', 'record_refund', 'reopen_month', 'supplier_category_price_wins'],   -- 0093: role check inside, NULL counts for all but admin and sales
+  'the client-callable SECURITY DEFINER functions are exactly the reviewed twenty-three (0150: record_courier_charge, admin and sales inside; 0141: archive_set, archive_unhide, archive_rehide, archive_preview and archive_list, admin only inside; 0138: book_recurring_month, admin only inside, and pg_cron runs it; 0127: record_refund and apply_credit, admin only; 0120: admin_health and confirm_backup_decrypt_test, admin only inside; 0090: record_history_rows, refused unless record_history marked the transaction; 0093: supplier_category_price_wins; 0099: job_stage, words and a date only; 0100: attachment_is_priced, a yes/no for the storage policy; 0107: month_closed, a yes/no for the Invoice screen)');
 select is((select coalesce(array_agg(p.proname::text order by p.proname::text), '{}') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prorettype <> 'trigger'::regtype
              and has_function_privilege('authenticated', p.oid, 'execute')

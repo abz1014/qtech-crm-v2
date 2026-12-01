@@ -198,7 +198,8 @@ async function shotBtoE(browser: Browser, w: Width, only: 'all' | 'c') {
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 
-  await asked.getByRole('button', { name: `Enter reply, ${partly.supplier.name}` }).click()
+  await asked.getByRole('button', { name: 'Enter a supplier reply' }).click()
+  await page.getByRole('menuitem', { name: `Enter reply, ${partly.supplier.name}`, exact: true }).click()
   const reply = page.getByRole('dialog').first()
   await expect(reply).toBeVisible()
   await page.waitForTimeout(600)
@@ -228,17 +229,16 @@ async function shotForest(browser: Browser, w: Width, role: Role) {
       await row.getByRole('button', { name: /Show details for/ }).click()
       await crop(page, items, `forest-b2-${role}-${w.tag}-items-open`)
     }
-    // Phone: a supplier who has answered is one line until tapped (F-130); open Indus first.
-    const indusRow = asked.locator('li[data-supplier-asked]', { hasText: priced.indus.co.name })
-    const fold = indusRow.locator('button[aria-expanded="false"]')
-    if (await fold.count()) await fold.first().click()
-    await asked.getByRole('button', { name: `Edit reply, ${priced.indus.co.name}` }).click({ timeout: 15_000 })
+    // The reply menu under Suppliers asked names every supplier: Edit reply for one whose prices are in.
+    await asked.getByRole('button', { name: 'Enter a supplier reply' }).click({ timeout: 15_000 })
+    await page.getByRole('menuitem', { name: `Edit reply, ${priced.indus.co.name}`, exact: true }).click()
     const reply = page.getByRole('dialog', { name: priced.indus.co.name })
     await expect(reply).toBeVisible()
     await page.waitForTimeout(500)
     await page.screenshot({ path: `${DIR}/forest-b2-${role}-${w.tag}-reply-viewport.png` })
     await page.keyboard.press('Escape')
-    await asked.getByRole('button', { name: `Enter reply, ${priced.hunza.co.name}` }).click()
+    await asked.getByRole('button', { name: 'Enter a supplier reply' }).click()
+    await page.getByRole('menuitem', { name: `Enter reply, ${priced.hunza.co.name}`, exact: true }).click()
     const first = page.getByRole('dialog', { name: priced.hunza.co.name })
     await expect(first).toBeVisible()
     await page.waitForTimeout(500)

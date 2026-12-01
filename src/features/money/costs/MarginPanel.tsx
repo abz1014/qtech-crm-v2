@@ -22,6 +22,7 @@ import { lazyDialog } from '@/lib/lazyDialog'
 import { CashBlock } from '@/features/money/costs/CashBlock'
 import { useFillExpectedCost, useOrderCash, useOrderCosts, useSetCostsComplete, useSetExpectedCost } from '@/features/money/costs/hooks'
 import { estimateExpectedCost } from '@/features/money/lib/costEstimate'
+import { ExpectedMargin } from '@/features/money/costs/ExpectedMargin'
 
 // Downloaded the first time it opens (perf/lcp, lazyDialog.tsx).
 const AddExpenseDialog = lazyDialog(() => import('@/features/money/expenses/ExpenseDialog').then(m => m.AddExpenseDialog))
@@ -250,6 +251,8 @@ export function MarginPanel({ order, money, loading, error }: { order: OrderHead
             </div>
             <Row label={`Actual cost${costs.data ? `, ${costs.data.expenses.length} tagged ${costs.data.expenses.length === 1 ? 'expense' : 'expenses'}` : ''}`}>{formatAmount(actual)}</Row>
           </div>
+
+          <ExpectedMargin orderId={order.id} orderNumber={order.number} className="border-t pt-4" />
 
           <CashBlock cash={cash.data} loading={cash.isPending} error={cash.isError} />
 

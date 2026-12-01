@@ -2,7 +2,7 @@
 id: mark-won
 title: Mark an RFQ won and create the order
 roles: sales, admin
-keywords: won, win, order, convert, customer po, purchase order, payment terms
+keywords: won, win, order, convert, customer po, purchase order, payment terms, supplier price, pkr
 screens: /jobs
 related: issue-po, create-invoice
 ---
@@ -13,6 +13,8 @@ related: issue-po, create-invoice
 5. Select [Create order]. The order opens.
 
 Tip: In [Another supplier], the suppliers you asked for this RFQ are listed first. Pick one without typing.
+
+Note: Type the supplier's price in [Supplier price, PKR, without GST]. Everything is logged in PKR. A PO to a foreign supplier is sent from Outlook.
 
 Tip: Every order starts from a won RFQ. When the customer orders the same again, use [Repeat a past order].
 
