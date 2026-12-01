@@ -5,8 +5,8 @@ import { openStage } from '../support/job'
 
 /*
  * Review screenshots for the Quotation step clean-up (owner, 18 Nov 2026: "too cluttered"). An RFQ with 12 items and one supplier asked,
- * nothing back yet: the step should read as the supplier on one line, the follow-up message shut, and the items folded behind
- * "Show items" with one "No prices yet" line. Then one price in, so the items show with their waiting lines.
+ * nothing back yet: the step should read as the supplier on one line, the follow-up message shut, and the items listed with
+ * nothing saying they wait (replies are optional, owner 30 Nov 2026). Then one price in, so the items show with their waiting lines.
  * Written to test-results/review-shots/quotation/ (the shard uploads test-results). Desktop 1440 wide.
  */
 const DIR = 'test-results/review-shots/quotation'
@@ -48,15 +48,11 @@ test('Quotation step: waiting on one supplier, then one price in', async ({ brow
 
   await openAs(page, 'admin', `/rfqs/${rfq.id}`)
   await openStage(page, 'Quotation')
-  await expect(page.locator('[data-all-waiting]')).toContainText('All 12 items are waiting on the suppliers asked')
-  await expect(page.getByRole('article', { name: 'Item 1' })).toHaveCount(0)
+  await expect(page.getByRole('article', { name: 'Item 12' })).toBeVisible()
+  await expect(page.locator('[data-slot="items"]')).not.toContainText('No prices yet')
+  await expect(page.locator('[data-waiting]')).toHaveCount(0)
   await expect(page.locator('[data-chase-card]')).toHaveCount(0)
   await stepShot(page, '1-waiting-desktop')
-
-  await page.getByRole('button', { name: 'Show items' }).click()
-  await expect(page.getByRole('article', { name: 'Item 12' })).toBeVisible()
-  await expect(page.locator('[data-waiting]')).toHaveCount(0)
-  await stepShot(page, '2-waiting-items-shown-desktop')
 
   await page.getByRole('button', { name: /^Show message, / }).click()
   await expect(page.locator('[data-chase-card]')).toHaveCount(1)
@@ -66,7 +62,7 @@ test('Quotation step: waiting on one supplier, then one price in', async ({ brow
   await must(rest('admin', 'supplier_quote_lines', { method: 'POST', body: { inquiry_id: inq.id, rfq_item_id: items[0].id, unit_price: 1600, currency: 'USD', lead_time: '4 weeks', in_stock: false, weight: 2 }, prefer: 'return=minimal' }))
   await page.reload()
   await openStage(page, 'Quotation')
-  await expect(page.locator('[data-all-waiting]')).toHaveCount(0)
+  await expect(page.getByRole('article', { name: 'Item 12' })).toBeVisible()
   await stepShot(page, '4-one-price-desktop')
   await ctx.close()
 })

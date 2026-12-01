@@ -924,7 +924,8 @@ test('crosscut: offline saves keep the input, show a plain message, and Try agai
     const inq = await quote(r.rfq.id, sup, [], 'PKR')
     await visit(page, info, `/rfqs/${r.rfq.id}`, 'offline reply')
     // The reply form is a dialog named after the supplier, opened by "Enter reply" in Suppliers asked (r3/rfq-orders).
-    await page.getByRole('button', { name: `Enter reply, ${sup.name}`, exact: true }).click()
+    await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+    await page.getByRole('menuitem', { name: `Enter reply, ${sup.name}`, exact: true }).click()
     const region = page.getByRole('dialog', { name: sup.name, exact: true })
     const price = region.getByLabel(`Price for item 1 from ${sup.name}`)
     await price.fill('4321')

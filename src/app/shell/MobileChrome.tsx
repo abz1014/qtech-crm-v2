@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom'
 import { activeLink, tabLinks, type CountKey, type NavKey, type ShellLink, type ShellLinkId } from '@/app/navConfig'
 import type { SessionUser } from '@/app/session'
@@ -32,13 +32,14 @@ function leave(config: MobileBarConfig, navigate: NavigateFunction, location: Lo
 
 /**
  * Phone top band (below 768), forest (data-surface="navy"; 86-phone-shell.html#ps-band). Default: the page title first, then the
- * magnifier (Search), Help and the account initial, --topbar-h tall. Create is the + in the bottom bar (the old "New" word broke the
+ * magnifier (Search), Help and the account initial, --topbar-h tall. Before Search, for anyone with a target this quarter, the target
+ * ring with its percent inside (TargetSlot), one 48 px button. Create is the + in the bottom bar (the old "New" word broke the
  * title at 320, R-004), so the title has the room: it wraps, it is never cut.
  * A screen can ask for the one-bar form through useMobileBar(): chevron-left or x, its own title (one line: a long record name is cut
  * with an ellipsis, whole in its tooltip), and one slot on the
  * right for its actions (86-phone-shell.html#ps-detail). Search, Help and the initial are not shown then.
  */
-export function MobileBar({ user, title, onSearch }: { user: SessionUser; title: string; onSearch?: () => void }) {
+export function MobileBar({ user, title, onSearch, target }: { user: SessionUser; title: string; onSearch?: () => void; target?: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const config = useMobileBarConfig()
@@ -64,6 +65,7 @@ export function MobileBar({ user, title, onSearch }: { user: SessionUser; title:
     <header data-mobile-bar="default" data-surface="navy" className="flex h-topbar items-center gap-1 bg-chrome pl-4 pr-2 text-fg md:hidden max-[359px]:pl-3 max-[359px]:pr-1">
       {/* Not a heading: every screen draws its own h1, and two h1s on a phone is wrong. */}
       <p className="min-w-0 flex-1 break-words font-display text-lg font-heavy leading-tight max-[399px]:text-base">{config?.title ?? title}</p>
+      {target}
       {actions ?? <Button variant="quiet" size="touch" icon={Search} aria-label="Search" onClick={onSearch} />}
       <Button variant="quiet" size="touch" icon={CircleHelp} aria-label="Help" onClick={() => openHelp()} />
       <AccountMenu user={user} touch />

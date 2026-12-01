@@ -246,15 +246,18 @@ function buildSections(facts: JobFacts, d: JobData, model: StageModel, ctx: JobC
           ? `${delivered} of ${legs.length} delivered`
           : 'Not delivered yet'
   // Quote first (owner, 24 Nov 2026): once the quotation is sent the row says so ("QTS-IFL-4810 · Sent 24 Nov"), not how many
-  // suppliers answered. Before that it counts the answers, and with nobody asked it says no quotation is recorded.
+  // suppliers answered. Before that it counts the answers once one is entered (replies are optional, owner 30 Nov 2026: with none
+  // in it only says how many were asked), and with nobody asked it says no quotation is recorded.
   const latest = quotes.reduce<(typeof quotes)[number] | null>((a, q) => (!a || q.revision > a.revision ? q : a), null)
   const sentOn = facts.quotedOn ?? latest?.issuedOn ?? null
   const latestRef = latest ? quotationRef(latest.number, latest.issuedOn, latest.revision, latest.code) : null
   const quotationSummary = sentOn
     ? [latestRef, `Sent ${formatShortDate(sentOn, today)}`].filter(Boolean).join(' · ')
-    : asked
-      ? `${answered} of ${asked} answered`
-      : 'No quotation in the CRM'
+    : !asked
+      ? 'No quotation in the CRM'
+      : answered > 0
+        ? `${answered} of ${asked} answered`
+        : `${asked} ${asked === 1 ? 'supplier' : 'suppliers'} asked`
   const summaries: ReactNode[] = [
     direct
       ? 'No RFQ: this job started as an order'

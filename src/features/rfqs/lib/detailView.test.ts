@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveStatus } from '@/lib/status'
-import { daysSince, dueChipLabel, dueIsUrgent, dueSubLabel, itemCoverage, refBreaks, sentLine, supplierMemoryLine } from './detailView'
+import { daysSince, dueChipLabel, dueIsUrgent, dueSubLabel, itemCoverage, refBreaks, sentLine } from './detailView'
 
 describe('itemCoverage', () => {
   it('counts the prices when nobody is still to answer; "so far" while somebody is', () => {
@@ -19,22 +19,6 @@ describe('itemCoverage', () => {
   })
   it('every value is an item-price key in the registry', () => {
     for (const v of ['priced', 'waiting', 'none']) expect(() => resolveStatus('item-price', v)).not.toThrow()
-  })
-})
-
-describe('supplierMemoryLine', () => {
-  it('under three asks it only states the counts', () => {
-    expect(supplierMemoryLine({ asked: 2, replied: 1, median_reply_days: null }, null)?.text).toBe('Asked twice, 1 reply. Not enough history to say more.')
-    expect(supplierMemoryLine({ asked: 1, replied: 0, median_reply_days: null }, 2)?.text).toBe('Asked once, no reply. Not enough history to say more.')
-  })
-  it('from three asks it adds the usual time, and how long this one has waited, amber when longer', () => {
-    expect(supplierMemoryLine({ asked: 7, replied: 5, median_reply_days: 2 }, 5)).toEqual({ text: 'Past requests: replied to 5 of 7 · usually answers in ~2 days, now 5 days', late: true })
-    expect(supplierMemoryLine({ asked: 7, replied: 5, median_reply_days: 2 }, 1)).toEqual({ text: 'Past requests: replied to 5 of 7 · usually answers in ~2 days, now 1 day', late: false })
-    expect(supplierMemoryLine({ asked: 8, replied: 8, median_reply_days: 0.2 }, null)).toEqual({ text: 'Past requests: replied to 8 of 8 · usually answers the same day', late: false })
-  })
-  it('says nothing with no history, and is honest about a missing median', () => {
-    expect(supplierMemoryLine(null, null)).toBeNull()
-    expect(supplierMemoryLine({ asked: 4, replied: 2, median_reply_days: null }, null)?.text).toBe('Past requests: replied to 2 of 4.')
   })
 })
 

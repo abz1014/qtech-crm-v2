@@ -34,7 +34,8 @@ const dialog = (page: Page) => page.getByRole('dialog')
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 /** A supplier's reply (grade-B R2/R4): "Enter reply" on the supplier in Suppliers asked opens it in a dialog named after them. */
 const reply = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: `Enter reply, ${name}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+  await page.getByRole('menuitem', { name: `Enter reply, ${name}`, exact: true }).click()
   const dialog = page.getByRole('dialog', { name, exact: true })
   await expect(dialog).toBeVisible()
   return dialog

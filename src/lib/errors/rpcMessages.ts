@@ -290,6 +290,10 @@ export const RPC_MESSAGES: readonly RpcEntry[] = [
   { match: /^The challan lines must be a list\.$/ },
   { match: /^A challan cannot list more than the order has\.$/ },
   { match: /^Add at least one line to the challan\.$/ },
+  // Courier charges from a challan (0150)
+  { match: /^Only admin and sales record a courier charge\.$/, message: () => ADMIN_SALES },
+  { match: /^Type the courier charges in PKR, more than 0\.$/ },
+  { match: /^That challan is not on this order\.$/, message: () => RELOAD },
 
   // Not found
   { match: /^(RFQ|inquiry|order|order line|supplier order) (.+?) not found$/, message: () => RELOAD },

@@ -462,12 +462,6 @@ export function useRestoreQuoteLine(rfqId: string) {
   })
 }
 
-/** The stats behind the memory line under each supplier asked. Never blocks the page: if it fails the line is simply absent. */
-export function useSupplierStatsFor(supplierIds: readonly string[]) {
-  const key = [...supplierIds].sort().join(',')
-  return useQuery({ queryKey: qk.rfqs.stats(key), queryFn: () => api.listSupplierStatsFor(supplierIds), enabled: supplierIds.length > 0, staleTime: 60_000 })
-}
-
 export function useAddInquiries(rfqId: string) {
   const client = useQueryClient()
   return useMutation({

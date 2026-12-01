@@ -88,15 +88,16 @@ async function seed(opts: { dueInDays?: number; brand?: boolean; asked?: boolean
 }
 
 /**
- * A supplier's reply (grade-B R2/R4): each supplier is listed once, in Suppliers asked, and "Enter reply" (or "Edit reply") opens
- * the price form in a dialog named after the supplier. Opens it if it is not open yet.
+ * A supplier's reply (grade-B R2/R4; optional since 30 Nov 2026): "Enter a supplier reply" under Suppliers asked names each supplier,
+ * "Enter reply" (or "Edit reply") opens the price form in a dialog named after the supplier. Opens it if it is not open yet.
  */
 const row = async (page: Page, name: string) => {
   const dialog = page.getByRole('dialog', { name, exact: true })
   if (!(await dialog.isVisible())) {
+    await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
     await page
-      .getByRole('button', { name: `Enter reply, ${name}`, exact: true })
-      .or(page.getByRole('button', { name: `Edit reply, ${name}`, exact: true }))
+      .getByRole('menuitem', { name: `Enter reply, ${name}`, exact: true })
+      .or(page.getByRole('menuitem', { name: `Edit reply, ${name}`, exact: true }))
       .click()
   }
   await expect(dialog).toBeVisible()
@@ -161,12 +162,15 @@ test.describe('supplier reply (FE-2: one typed price per item, currency never ty
       ['4 weeks', 3, 'kg'],
     ])
 
-    // The price line shows the supplier's own figure, in CNY, and nothing about PKR; the dialog closed, and the supplier's row offers Edit reply.
+    // The price line shows the supplier's own figure, in CNY, and nothing about PKR; the dialog closed, and the reply menu offers Edit reply.
     await expect(cn).toHaveCount(0)
     const one = page.getByRole('article', { name: 'Item 1' })
     await expect(one.locator('li[data-price-row]', { hasText: s.china.name }).locator('[data-price]')).toContainText('CNY')
     await expect(one).not.toContainText(/PKR|not compared/)
-    await expect(page.locator(`[data-reply-row="${s.china.id}"]`).getByRole('button', { name: `Edit reply, ${s.china.name}` })).toBeVisible()
+    await expect(page.locator(`[data-reply-row="${s.china.id}"]`).locator('[data-status^="inquiry:"]')).toBeVisible() // its chip, once a reply is in
+    await page.getByRole('button', { name: 'Enter a supplier reply' }).click()
+    await expect(page.getByRole('menuitem', { name: `Edit reply, ${s.china.name}` })).toBeVisible()
+    await page.keyboard.press('Escape')
     // Show in PKR, asked for: the CNY line has no rate, so it says it is not compared.
     await page.getByRole('button', { name: 'Show in PKR' }).click()
     await expect(one.getByText('not compared, no rate').first()).toBeVisible()
@@ -429,7 +433,8 @@ test.describe("cannot quote (Enter reply, Cannot quote, the reason)", () => {
     await expect(page.getByRole('article', { name: 'Item 1' }).locator(`[data-declined="${s.china.id}"]`)).toContainText("Does not carry this brand")
 
     await closed.getByRole('button', { name: `Take back cannot quote, ${s.china.name}` }).click()
-    await expect(closed.getByRole('button', { name: `Enter reply, ${s.china.name}` })).toBeVisible() // a reply is expected again
+    await expect(closed.getByRole('button', { name: `Take back cannot quote, ${s.china.name}` })).toHaveCount(0)
+    await expect(closed).not.toContainText('Cannot quote')
     const back = await inquiryOf(s.china.inquiryId)
     expect(back.no_offer_on).toBeNull()
     expect(back.no_offer_reason).toBeNull()
@@ -605,6 +610,7 @@ test.describe('states', () => {
     await expect(stagesOf(page)).toBeVisible()
     // Owner decision 2026-10-22: a reply is prices, so an engineer sees who was asked but has no Enter or Edit reply.
     await expect(page.getByRole('button', { name: /^(Enter|Edit) reply, / })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Enter a supplier reply' })).toHaveCount(0)
   })
 })
 
@@ -637,14 +643,16 @@ test.describe('the page as drawn in the mockup (parity audit Part C)', () => {
     const s = await seed()
     await openAs(page, 'sales', `/rfqs/${s.rfq.id}`)
     const one = page.getByRole('article', { name: 'Item 1' })
-    // Nothing back on any item yet: the panel says it once, no item repeats it (owner, 18 Nov 2026).
-    await expect(page.locator('[data-all-waiting]')).toBeVisible()
+    // Nothing back on any item yet: no item says it waits (owner, 18 Nov 2026), and replies being optional (owner, 30 Nov 2026)
+    // there is no "No prices yet" line, no "no price yet" bar and no board until a reply is entered.
     await expect(page.locator('[data-waiting]')).toHaveCount(0)
+    await expect(page.locator('[data-slot="items"]')).not.toContainText('No prices yet')
+    await expect(page.locator('[data-slot="coverage-board"]')).toHaveCount(0)
     await expect(one.getByRole('button', { name: /Add reply|Enter reply|Cannot quote/ })).toHaveCount(0)
     // No price boxes until a supplier's Enter reply is tapped.
     await expect(page.getByLabel(`Price for item 1 from ${s.germany.name}`)).toHaveCount(0)
     await expect(page.locator(`[data-reply-row="${s.germany.id}"]`)).toHaveCount(1)
-    // A reason for this one item is set in that supplier's reply.
+    // A reason for this one item is set in that supplier's reply: a reply is in, so the board shows from here.
     const r = await row(page, s.germany.name)
     await r.getByRole('button', { name: `Cannot quote item 1 from ${s.germany.name}` }).click()
     await page.getByRole('menuitem', { name: 'Item discontinued' }).click()
@@ -802,16 +810,16 @@ test.describe('the rate bar and Exchange rates (R15)', () => {
 })
 
 test.describe('Suppliers asked, Ask more suppliers, and the empty state (C-42, C-44, C-46, C-50)', () => {
-  test('each supplier shows its chip, a memory line and when it was sent; Ask more suppliers lists suppliers with reasons and records the asking, with an Undo', async ({ page }) => {
+  test('each supplier shows when it was asked, and no waiting chip or reply history; Ask more suppliers lists suppliers with reasons and records the asking, with an Undo', async ({ page }) => {
     const s = await seed({ brand: true })
     await openAs(page, 'sales', `/rfqs/${s.rfq.id}`)
     const rail = page.locator('[data-slot="suppliers-asked"]')
     await expect(rail.locator('[data-supplier-asked]')).toHaveCount(3)
     const usd = rail.locator(`[data-supplier-asked="${s.usd.id}"]`)
-    await expect(usd).toContainText(/Asked (once|twice), 1 reply\. Not enough history to say more\./)
     await expect(usd).toContainText('Asked ')
-    await expect(usd.locator('[data-status^="inquiry:"]')).toHaveCount(1) // one chip per supplier
-    await expect(usd.locator('[data-status^="inquiry:"]')).toContainText('Waiting for prices')
+    // Quote first (owner, 30 Nov 2026): who was asked, not who is awaited. No chip until a reply is in, and no reply history.
+    await expect(usd.locator('[data-status^="inquiry:"]')).toHaveCount(0)
+    await expect(usd).not.toContainText(/Waiting for prices|Past requests|Not enough history|since asked/)
 
     await rail.getByRole('button', { name: 'Ask more suppliers' }).click()
     const dialog = page.getByRole('dialog', { name: /Ask more suppliers/ })

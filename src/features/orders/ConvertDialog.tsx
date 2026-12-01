@@ -21,14 +21,12 @@ import { readIssueDraft } from '@/features/quotations/lib/issueDraft'
 import { useCompanyProfile } from '@/features/settings/hooks'
 import { FALLBACK_PAYMENT_TERMS_DAYS } from '@/features/settings/companyProfile'
 import { daysFromTermsText } from '@/features/orders/lib/termsDays'
-import { useConvertRfq, useLastTerms, useNextOrderNumber, useRankedQuotes, useSupplierChoices } from '@/features/orders/hooks'
+import { useConvertRfq, useLastTerms, useNextOrderNumber, useRankedQuotes } from '@/features/orders/hooks'
 import { useQuotations } from '@/features/quotations/hooks'
 import { quotationRef } from '@/features/quotations/lib/refs'
 import { RankedPicker } from '@/features/orders/RankedPicker'
 import { guessCommissioning, TYPED, type ConvertItem, type SupplierChoice, type TypedSupplier } from '@/features/orders/lib/convert'
-import { CURRENCIES } from '@/features/orders/lib/currencies'
 import { FindSupplier, type FoundSupplier } from '@/features/rfqs/FindSupplier'
-import { Select } from '@/ui/form/Select'
 import { SpecText } from '@/ui/SpecText'
 import { orderTotals } from '@/features/orders/lib/orderMath'
 import { qtyNumber, unitWord } from '@/lib/quantity'
@@ -47,8 +45,11 @@ import { orderRef } from '@/lib/refs'
  * lists each item's quotes by supplier name, with prices and no mark, rank or reason). An item nobody quoted needs no supplier. Splitting an item's quantity across
  * suppliers is opt-in, and a new part also starts on "Choose a supplier".
  * QUOTE FIRST (owner, 24 Nov 2026): no supplier reply needs to be entered. "Another supplier" on any line searches every company
- * (or adds a new one) and takes the price that supplier quoted, with its currency (optional, for the PO and the margin). Lines can go
- * to different suppliers. The supplier orders are made per supplier and currency (0146).
+ * (or adds a new one) and takes the price that supplier quoted (optional, for the PO and the margin). Lines can go to different
+ * suppliers. The supplier orders are made per supplier and currency (0146).
+ * EVERYTHING IN PKR (owner, 30 Nov 2026): the price typed for Another supplier is the supplier's unit price in PKR, without GST. There
+ * is no currency to pick: a PO to a foreign supplier is sent from Outlook, not the CRM, so the supplier order made here is PKR. A
+ * supplier reply already entered in another currency keeps its own currency (history is never rewritten).
  *
  * FE-2 entry burden, listed for the commit:
  *   required     nothing when a price is known. Every ticked line is sold at a price confirmed here, pre-filled from the latest issued
@@ -131,7 +132,6 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
   const [splits, setSplits] = useState<Record<string, Part[]>>({})
   /** "Another supplier" lines: the supplier found or added, and the price it quoted. */
   const [typedSup, setTypedSup] = useState<Record<string, TypedSupplier>>({})
-  const supplierChoices = useSupplierChoices(true)
   const patchTyped = (id: string, patch: Partial<TypedSupplier>) => setTypedSup(t => (t[id] ? { ...t, [id]: { ...t[id], ...patch } } : t))
   /** The suppliers asked on this RFQ, once each, for the top of the Another supplier search. */
   const asked = useMemo<FoundSupplier[]>(() => {
@@ -245,8 +245,8 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
       for (const lid of lineIds) {
         const t = lid === TYPED ? typedSup[it.id] : undefined
         if (t) {
-          const ccy = t.price !== null ? t.currency : ''
-          seen.set(`${t.id}:${ccy}`, ccy ? `${t.name} (${ccy})` : t.name)
+          // Another supplier is always PKR (owner, 30 Nov 2026); a line with no price yet joins the same supplier order.
+          seen.set(`${t.id}:PKR`, `${t.name} (PKR)`)
           continue
         }
         const q = (byItem[it.id] ?? []).find(x => x.lineId === lid)
@@ -291,7 +291,7 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
       if (q) nextChoices[it.id] = q.lineId
       else {
         nextChoices[it.id] = TYPED
-        nextTyped[it.id] = { id: src.id, name: src.name, currency: CURRENCIES.includes(src.currency) ? src.currency : 'PKR', price: null }
+        nextTyped[it.id] = { id: src.id, name: src.name, currency: 'PKR', price: null }
       }
     }
     setChoices(c => ({ ...c, ...nextChoices }))
@@ -440,7 +440,7 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
               Creates order {nextNo.data ? <b className="num font-medium">{orderRef(nextNo.data)}</b> : 'a new order'}, each item with the supplier chosen for it.
             </span>
             <InfoTip label="How the order is made">
-              No supplier is chosen automatically. Pick one for each item from its supplier prices, or choose Another supplier and type the price it quoted. Use for all lines puts the same supplier on every line that has none yet. Items can go to different suppliers. Prices and terms copy from the quotation.
+              No supplier is chosen automatically. Pick one for each item from its supplier prices, or choose Another supplier and type the price it quoted, in PKR without GST. Use for all lines puts the same supplier on every line that has none yet. Items can go to different suppliers. Prices and terms copy from the quotation.
             </InfoTip>
           </p>
 
@@ -536,7 +536,7 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
                           />
                           {typed ? (
                             <div className="num text-sm lg:text-right" data-testid={`convert-item-${n}-typed-price`}>
-                              {typed.price !== null ? `${typed.currency} ${formatAmount(typed.price)}` : <span className="text-fg-muted">Price later</span>}
+                              {typed.price !== null ? `PKR ${formatAmount(typed.price)}` : <span className="text-fg-muted">Price later</span>}
                             </div>
                           ) : (
                             supplierCell(q)
@@ -559,21 +559,15 @@ function ConvertDialogBody({ rfq, inquiries, onClose }: Props) {
                                 </Button>
                               </span>
                             </div>
-                            <Field label="Currency" className="w-[8rem]">
-                              <Select value={typed.currency} onChange={e => patchTyped(it.id, { currency: e.target.value })} options={CURRENCIES.map(c => ({ value: c, label: c }))} aria-label={`Supplier currency, line ${n}`} />
-                            </Field>
-                            <Field label="Their unit price" requirement="optional" className="w-[12rem]">
-                              <NumberInput value={typed.price} onChange={v => patchTyped(it.id, { price: v === null ? null : Math.max(0, v) })} aria-label={`Supplier unit price, line ${n}`} data-testid={`convert-typed-price-${n}`} />
+                            <Field label="Supplier price, PKR, without GST" requirement="optional" className="w-[16rem]">
+                              <NumberInput value={typed.price} onChange={v => patchTyped(it.id, { price: v === null ? null : Math.max(0, v) })} prefix="PKR" aria-label={`Supplier unit price, PKR, without GST, line ${n}`} data-testid={`convert-typed-price-${n}`} />
                             </Field>
                           </div>
                         ) : (
                           <FindSupplier
                             suggested={asked}
                             suggestedMeta="Asked for this RFQ"
-                            onPick={f => {
-                              const last = supplierChoices.data?.find(c => c.id === f.id)?.lastCurrency
-                              setTypedSup(t => ({ ...t, [it.id]: { id: f.id, name: f.name, currency: last && CURRENCIES.includes(last) ? last : 'PKR', price: null } }))
-                            }}
+                            onPick={f => setTypedSup(t => ({ ...t, [it.id]: { id: f.id, name: f.name, currency: 'PKR', price: null } }))}
                           />
                         )}
                       </div>
