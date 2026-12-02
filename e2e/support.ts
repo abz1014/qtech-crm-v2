@@ -64,16 +64,23 @@ const STEPS: Record<string, Steps> = {
   },
 }
 
+/**
+ * Focus a tooltip's trigger once the Radix half of Tooltip (src/ui/tooltipImpl.tsx) is loaded. The light half fetches it on
+ * the first hover or focus and then redraws the trigger. Focused before that, the trigger is swapped under the focus, which is
+ * put back by script, so the focus ring showed on some runs and not on others (a different tooltip failed each time on main).
+ * A pointerover with no mouse move fetches the Radix half, and the trigger carries Radix's data-state once it is drawn.
+ */
+const focusTooltip = async (page: Page, hook: string) => {
+  const trigger = page.locator(hook)
+  await trigger.dispatchEvent('pointerover')
+  await expect(trigger).toHaveAttribute('data-state', 'closed')
+  await trigger.focus()
+  await page.clock.runFor(600)
+}
+
 /** The 'overlays' scene holds three things that each open on their own, so it is photographed three times. */
 const OVERLAY_VARIANTS: Scene[] = [
-  {
-    name: 'tooltip-open',
-    scene: 'overlays',
-    steps: async page => {
-      await page.locator('[data-preview-tip]').focus()
-      await page.clock.runFor(600)
-    },
-  },
+  { name: 'tooltip-open', scene: 'overlays', steps: page => focusTooltip(page, '[data-preview-tip]') },
   { name: 'menu-open', scene: 'overlays', steps: async page => void (await page.locator('[data-preview-menu]').click()) },
   { name: 'info-popover-open', scene: 'overlays', steps: async page => void (await page.locator('[data-preview-info]').click()) },
 ]
@@ -89,10 +96,7 @@ const TOOLTIP_VARIANTS: Scene[] = (
 ).map(([name, hook]) => ({
   name,
   scene: 'tooltips',
-  steps: async (page: Page) => {
-    await page.locator(hook).focus()
-    await page.clock.runFor(600)
-  },
+  steps: (page: Page) => focusTooltip(page, hook),
 }))
 
 for (const key of Object.keys(STEPS)) {
