@@ -46,6 +46,7 @@ jobs:
               - 'tailwind.config.ts'
               - 'e2e/gallery.*.spec.ts'
               - 'e2e/gallery/**'
+              - 'e2e/support.ts'
               - 'e2e/__screenshots__/**'
               - 'playwright.config.ts'
               - 'package*.json'
